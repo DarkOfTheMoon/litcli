@@ -64,13 +64,24 @@ class CliSurfaceTest(unittest.TestCase):
                 self.assertIn("usage:", out.getvalue())
 
     def test_every_command_is_dispatched(self):
-        """A parser entry with no handler fails nothing until someone runs it — pin the wiring."""
-        dispatched = set(cli._TOP_LEVEL_COMMANDS) | set(graph.EDGE_METHODS)
-        dispatched |= set(cli._DATA_COMMANDS)
-        dispatched |= set(cli._BROWSER_COMMANDS)
-        dispatched |= set(cli._SURVEY_COMMANDS)
-        dispatched |= {"data", "fetch", "backends", "browser", "survey"}
-        self.assertEqual(set(_subparsers(self.parser)) - dispatched, set())
+        """A parser entry with no handler fails nothing until someone runs it — pin the wiring.
+
+        ``_DISPATCH`` is the only thing ``main`` reads, so it is pinned directly: every parser
+        entry must have an entry there and every entry must resolve to a handler. A table built
+        from the handler dicts would pass even with its own key dropped.
+        """
+        self.assertEqual(set(_subparsers(self.parser)) - set(cli._DISPATCH), set())
+        for cmd, (table, attr) in cli._DISPATCH.items():
+            with self.subTest(cmd):
+                if table is None:  # a direct command: ``main`` calls it from the top-level map
+                    self.assertTrue(callable(cli._TOP_LEVEL_COMMANDS[cmd]))
+                    continue
+                # The values ``attr`` takes are the command's own leaves, except for the graph
+                # edges, whose key is the command itself.
+                leaves = {cmd} if attr == "cmd" else set(_subparsers(_subparsers(self.parser)[cmd]))
+                self.assertTrue(leaves, cmd)
+                for leaf in leaves:
+                    self.assertTrue(callable(table[leaf]), f"{cmd} {leaf}")
         self.assertEqual(set(cli._DATA_COMMANDS), EXPECTED_PARENTS["data"])
         self.assertEqual(set(cli._BROWSER_COMMANDS), EXPECTED_PARENTS["browser"])
         self.assertEqual(set(cli._SURVEY_COMMANDS), EXPECTED_PARENTS["survey"])

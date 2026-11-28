@@ -192,19 +192,21 @@ def doi_from(key: str, *, prefix_re: re.Pattern | None = None) -> str:
     return _clean_doi(found.group(0)) if found else ""
 
 
-def normalize_key(key: str, *, tag: str = "", url_re: re.Pattern, forms: str,
-                  embedded_doi_re: re.Pattern | None = None) -> str:
+def normalize_key(key: str, *, tag: str = "", url_re: re.Pattern | None, forms: str,
+                  embedded_doi_re: re.Pattern | None = None, fallback_tag: str = "") -> str:
     """Classify a key and return ``doi:<DOI>`` or ``url:<item URL>``.
 
     ``tag`` names the site in the message and defaults to the prefix ``forms`` documents
-    (``", acm:<DOI>"`` -> ``acm``).
+    (``", acm:<DOI>"`` -> ``acm``), then to ``fallback_tag`` — for a site whose documented forms
+    name no ``site:`` shape, so dropping an override cannot silently lose the label. ``url_re``
+    is the site's item-URL shape; a site without one still gets DOI and prefixed keys.
 
     A pasted URL may embed the DOI (``/doi/<DOI>``) — the DOI is then the better key — or
     percent-encode it, which the DOI shapes do not match; a failing key is retried decoded.
     """
     if not tag:
         found = _FORMS_TAG_RE.search(forms or "")
-        tag = found.group(1) if found else ""
+        tag = found.group(1) if found else fallback_tag
     k = (key or "").strip()
     if k.lower().startswith("url:"):  # an already-normalized key keeps its kind
         k = k[len("url:"):].strip()
@@ -212,7 +214,7 @@ def normalize_key(key: str, *, tag: str = "", url_re: re.Pattern, forms: str,
     if not k:
         raise BadInput(f"[{tag}] empty key (expected {forms})")
     for candidate in ((k, urllib.parse.unquote(k)) if "%" in k else (k,)):
-        if url_re.match(candidate):
+        if url_re and url_re.match(candidate):
             # The URL carries the DOI in its path: that is the better key. The path may
             # percent-encode the DOI slash (``10.1002%2Fa%2Fb``), which the DOI shape does not
             # match, so the embedded extraction is retried decoded — the ``url:`` fallback
@@ -342,7 +344,8 @@ class GatedBackend(EntitledBackend):
 
     def normalize_key(self, key: str) -> str:
         return normalize_key(key, url_re=self.URL_RE, forms=self.KEY_FORMS,
-                             embedded_doi_re=self.EMBEDDED_DOI_RE)
+                             embedded_doi_re=self.EMBEDDED_DOI_RE,
+                             fallback_tag=self.KEY_PREFIX)
 
     def item_id(self, url: str) -> str:
         # The whole URL, not just its path: a site may carry the id in the query.
