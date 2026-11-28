@@ -270,12 +270,14 @@ def cmd_browser_status(cfg, args) -> int:
             # broker that already runs would otherwise leave a column of empty values.
             session.start()
         info = broker.status(session._lease.control_port) if session._lease else {}
+        # The header flushes too: redirected or piped, a block-buffered header stays invisible
+        # for the minutes the rows below it take (and is lost outright if the run is cut).
         for name in ("profile", "source", "profile_directory", "mode", "headless", "leases"):
             value = info.get(name)
             if name == "mode":
                 value = session.mode
-            print(f"{name}: {value}")
-        print()
+            print(f"{name}: {value}", flush=True)
+        print(flush=True)
         width = max(len(site) for site in SITES)
         for site, url in SITES.items():
             # Eleven sites cost minutes; a table printed only once all of them answered is a
@@ -294,5 +296,5 @@ def cmd_browser_status(cfg, args) -> int:
         session.close()
     print("\n`gated` means the site answered with its bot gate; `signed out` means no session; "
           "`no answer` means it did not finish loading in time. Run `litcli browser login "
-          "<site>` for the first two.")
+          "<site>` for the first two.", flush=True)
     return 0

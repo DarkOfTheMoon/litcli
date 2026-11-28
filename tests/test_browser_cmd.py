@@ -322,6 +322,10 @@ class LoginTest(_WithDataHome):
         out = " ".join(str(a) for c in printed.call_args_list for a in c.args)
         self.assertIn("source: default", out)
         self.assertNotIn("profile: None", out)
+        # Redirected, a block-buffered header is invisible for the minutes the rows take and
+        # is lost outright if the run is cut: every line of the command flushes.
+        self.assertTrue(all(c.kwargs.get("flush") for c in printed.call_args_list
+                            if c.args or c.kwargs))
 
     def test_the_own_profile_window_needs_a_display(self):
         # On a server Chrome starts and exits at once; the command then waits on an Enter for a
