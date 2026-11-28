@@ -20,10 +20,9 @@ the table is never behind the code it is supposed to pin.
 - Source coverage must not fall: baseline per file is in `scripts/coverage_baseline.txt`
   (`sciencedirect` 92.37 %, `springer` 92.61 %, `wiley` 92.61 %, `cambridge` 98.21 %, `aip` 97.83 %,
   `_gated` 97.44 %, overall 88.744 %).
-- **Per-file test counts are part of the contract.** After each site's task the copied file must hold exactly
-  the target: `aip` 34, `cambridge` 40, `sciencedirect` 65, `springer` 58, `wiley` 52. "Green" alone is not
-  enough — count with `python3 -m unittest tests.test_aip -v 2>&1 | grep -c ' \.\.\. '` or
-  `grep -c "    def test_"`.
+- **Per-file test counts are the target, and the ledger records every re-baseline.** A reviewer that proves a
+  surviving verbatim duplicate (or a lost assertion) moves the number: `aip` 34→33, `sciencedirect` 65→66,
+  `springer` 58→53 so far. "Green" alone is not enough — count with `grep -c "    def test_"`.
 - Assertions are never dropped without landing in the table first, in the same commit.
 - `sciencedirect` key assertions use `s.page_url` (which carries the PII), not `s.doi`.
 - Every commit ends with `python3 -m unittest tests.test_gated_sites` green.
