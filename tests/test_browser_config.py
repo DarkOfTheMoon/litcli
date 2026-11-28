@@ -52,7 +52,9 @@ class ResolveProfileTest(unittest.TestCase):
         cookie_db = paths.browser_profile_dir() / "Default" / "Cookies"
         cookie_db.parent.mkdir(parents=True, exist_ok=True)
         cookie_db.write_text("SQLite")
+        # One notice per process, so no earlier test in the run may leave the flag set.
         with mock.patch("shutil.which", return_value="/usr/bin/google-chrome"), \
+                mock.patch.object(browser, "_noticed_left_behind", False), \
                 mock.patch("litcli.debug.warn") as told:
             session_from_config({"browser": {"enabled": True}})
             session_from_config({"browser": {"enabled": True, "profile": "dedicated"}})

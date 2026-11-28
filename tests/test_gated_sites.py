@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from litcli.backends import acm, aiaa, aip, aps, cambridge, ieee, iop, sciencedirect, springer, tandf, wiley
+from litcli.backends import _parse, acm, aiaa, aip, aps, cambridge, ieee, iop, sciencedirect, springer, tandf, wiley
 from litcli.backends._cf_gate import is_waf_page
 from litcli.errors import AuthRequired, BadInput, BotWall, NotFound, Paywalled, Unavailable
 from litcli.transport import HttpError
@@ -285,6 +285,20 @@ class PageParseTest(unittest.TestCase):
         self.assertEqual(item.title, "On Schrödinger's cat")
         self.assertEqual(item.creators, [{"family": "O'Brien", "given": "Kate"}])
 
+    def test_a_padded_volume_and_issue_are_normalized_like_the_json_ld_path(self):
+        # The meta value can carry markup or a stray space; ``_ld_fields`` always ran both
+        # through the same normaliser, so the meta reader has to as well.
+        page = ('<meta name="citation_title" content="t"><meta name="citation_volume" '
+                'content="12&nbsp;"><meta name="citation_issue" content=" 3 ">')
+        item = acm.page_to_item(page, "url:x")
+        self.assertEqual((item.volume, item.issue), ("12", "3"))
+
+    def test_a_title_tag_survives_whole_when_no_suffix_is_given(self):
+        # ``title_suffix`` defaults to none: nothing is known to be chrome, so nothing is cut.
+        html = "<html><head><title>Some Title | A Journal</title></head></html>"
+        item = _parse.page_to_item(html, "url:x", source="s", title_suffix="")
+        self.assertEqual(item.title, "Some Title | A Journal")
+
     def test_the_title_tag_tail_is_stripped_but_a_subtitle_survives(self):
         # The tail strip used to be greedy and ate "| Part II" too; a subtitle is content.
         for page, title in (("Some Title | Physics of Plasmas | AIP Publishing", "Some Title"),
@@ -296,6 +310,21 @@ class PageParseTest(unittest.TestCase):
         page = ("<html><head><title>A study | Part 2 | J. Fluid Mech. | AIP Publishing"
                 "</title></head></html>")
         self.assertEqual(aip.page_to_item(page, "url:x").title, "A study | Part 2")
+
+    def test_every_inherited_get_carries_the_suffix_its_module_strips(self):
+        # The inherited ``get`` parses through ``self.page_to_item``, so on such an arm the
+        # suffix has to sit on the class too; aiaa was one without it, and its title-tag-only
+        # pages kept the site chrome end to end. The three arms with their own ``get`` call
+        # their module parser directly and need no attribute.
+        for s in SITES:
+            if "get" in vars(s.backend):
+                continue
+            with self.subTest(s.name):
+                suffix = s.backend.TITLE_SUFFIX
+                self.assertTrue(suffix, s.name)
+                page = f"<html><head><title>Some Title | {suffix}</title></head></html>"
+                self.assertEqual(s.module.page_to_item(page, "url:x").title, "Some Title")
+                self.assertEqual(s.backend().page_to_item(page, "url:x").title, "Some Title")
 
     def test_a_card_whose_doi_extends_this_one_does_not_win(self):
         # A dot and more digits mean "inside a longer DOI", not "this item".

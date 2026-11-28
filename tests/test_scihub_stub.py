@@ -14,8 +14,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from litcli import config
-from litcli import fulltext as ft
+from litcli import config, fulltext as ft
 from litcli.backends import scihub
 from litcli.errors import BotWall, Unavailable
 

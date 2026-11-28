@@ -20,23 +20,29 @@ testable offline with a literal page snippet.
 """
 from __future__ import annotations
 
-import html as html_mod
-import json
 import re
 import urllib.parse
 from typing import ClassVar
 from urllib.parse import urlparse
 
-from ..errors import BadInput, BotWall, NotFound, Paywalled, Unavailable
-from ..models import AcademicItem, extract_year, normalize_author_name
+from ..errors import BadInput, BotWall
+from ..models import AcademicItem
 from ..pdf import is_pdf
 from ..transport import HttpError
-from ._cf_gate import gate_message
-from ._cf_gate import load_cookie as _load_cookie
-from ._cf_gate import parse_cookie as _parse_cookie
-from ._gated import GatedBackend, _clean_doi, _title_from_tag
-from ._gated import _metas as _all_metas
-from ._gated import doi_from as _doi_from
+from ._cf_gate import gate_message, load_cookie as _load_cookie, parse_cookie as _parse_cookie
+from ._gated import (
+    GatedBackend,
+    _clean_doi,
+    _dc_fields,
+    _fields,
+    _ld_fields,
+    _ld_record,
+    _metas,
+    _title_from_tag,
+    _unescaped_when_safe,
+    doi_from,
+    hosts_match,
+)
 
 _SITE = "https://onlinelibrary.wiley.com"
 
@@ -50,17 +56,11 @@ _BLOCK_MSG = gate_message("Wiley", "wiley")
 _COOKIE_HOSTS = ("onlinelibrary.wiley.com", "wiley.com")
 _ALLOWED_HOSTS = ("wiley.com",)
 
-_DOI_PREFIX_RE = re.compile(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*|wiley:\s*)", re.I)
-
 
 #: A DOI inside an onlinelibrary URL (``/doi/<DOI>``, ``/doi/abs/<DOI>``, ``/doi/pdf/<DOI>``…).
 _URL_DOI_RE = re.compile(
     r"(?:/doi/|/doi/(?:abs|full|epdf|pdf|pdfdirect)/)(10\.\d{4,9}/[^?#\s]+)", re.I)
 
-_LD_RE = re.compile(
-    r'<script\b[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', re.S | re.I)
-_TAG_RE = re.compile(r"<[^>]+>")
-_WS_RE = re.compile(r"\s+")
 #: A PDF anchor on the page: ``/doi/pdfdirect/<DOI>?download=true`` or ``/doi/pdf/<DOI>``.
 #: Related-article cards carry theirs too, hence the captured DOI.
 _PDF_HREF_RE = re.compile(
@@ -72,21 +72,7 @@ _PDF_HREF_RE = re.compile(
 _TDM_URL = "https://api.wiley.com/onlinelibrary/tdm/v1/articles/"
 
 
-def _unescaped_when_safe(url: str) -> str:
-    return html_mod.unescape((url or "").replace("\\/", "/")).strip()
-
-
-def _on_wiley(url: str) -> bool:
-    host = (urlparse(url).hostname or "").lower()
-    return any(host == s or host.endswith("." + s) for s in _ALLOWED_HOSTS)
-
-
 # --- pure helpers (no network) ---
-
-def doi_from(key: str) -> str:
-    """Return a bare DOI from a DOI-shaped key (or the site's own prefix form), else ""."""
-    return _doi_from(key, prefix_re=_DOI_PREFIX_RE)
-
 
 def normalize_key(key: str) -> str:
     """Normalize a DOI, ``wiley:<DOI>``, ``doi.org`` link or article URL to ``doi:<DOI>``.
@@ -109,7 +95,6 @@ def normalize_key(key: str) -> str:
     if not doi:
         raise BadInput(f"[wiley] not a DOI, wiley:<DOI> or Wiley article URL: {key!r}")
     return f"doi:{doi}"
-
 
 
 def _to_pdfdirect(url: str) -> str:
@@ -154,7 +139,7 @@ def extract_pdf_url(page_html: str, doi: str = "") -> str:
 
     raw = anchor("pdfdirect")
     if not raw:
-        cite = _unescaped_when_safe((_metas(text).get("citation_pdf_url") or [""])[0])
+        cite = _unescaped_when_safe((_metas(text, keep=None).get("citation_pdf_url") or [""])[0])
         if cite and (not want or not _link_doi(cite) or _link_doi(cite) == want):
             raw = cite
     if not raw:
@@ -165,144 +150,18 @@ def extract_pdf_url(page_html: str, doi: str = "") -> str:
         raw = "https:" + raw
     elif raw.startswith("/"):
         raw = _SITE + raw
-    if not _on_wiley(raw):
+    if not hosts_match(raw, _ALLOWED_HOSTS):
         host = urlparse(raw).hostname or raw
         raise RuntimeError(f"[wiley] PDF link is not on a Wiley host: {host}")
     return _to_pdfdirect(raw)
 
 
-def _text(value) -> str:
-    """Strip tags/entities and collapse whitespace."""
-    return _WS_RE.sub(" ", html_mod.unescape(_TAG_RE.sub(" ", str(value or "")))).strip()
-
-
-def _as_list(value) -> list:
-    if value is None:
-        return []
-    return value if isinstance(value, list) else [value]
-
-
-def _metas(page_html: str) -> dict[str, list[str]]:
-    """Collect every ``<meta name=… content=…>`` pair (this parser reads non-item names too)."""
-    return _all_metas(page_html, keep=None)
-
-
-def _record_doi(rec: dict) -> str:
-    """The bare DOI a JSON-LD record names, or ""."""
-    for cand in _as_list(rec.get("identifier")):
-        if isinstance(cand, dict):
-            cand = cand.get("value")
-        doi = doi_from(str(cand or ""))
-        if doi:
-            return doi
-    return ""
-
-
-def _json_ld(page_html: str, want: str = ""):
-    """The best scholarly JSON-LD record: one naming ``want`` if there is one, else the first.
-
-    A page can carry a related-work record ahead of its own (``NewsArticle``/``Article`` both
-    count as scholarly), so a record of another DOI must not win just by coming first.
-    """
-    fallback = {}
-    for blob in _LD_RE.findall(page_html or ""):
-        try:
-            data = json.loads(blob)
-        except (ValueError, TypeError):
-            continue
-        for rec in _as_list(data):
-            if not isinstance(rec, dict):
-                continue
-            kinds = " ".join(str(t) for t in _as_list(rec.get("@type"))).lower()
-            if not ("article" in kinds or "chapter" in kinds):
-                continue
-            if want and _record_doi(rec).lower().rstrip(".") == want:
-                return rec
-            fallback = fallback or rec
-    return fallback
-
-
-def _pages(first: str, last: str, single: str) -> str:
-    first, last, single = first.strip(), last.strip(), single.strip()
-    if first and last and last != first:
-        return f"{first}-{last}"
-    return first or single
-
-
-def _creators_from_ld(rec: dict) -> list[dict[str, str]]:
-    creators = []
-    for author in _as_list(rec.get("author")):
-        if isinstance(author, dict):
-            name = _text(author.get("name"))
-            if name:
-                creators.append(normalize_author_name(name))
-        elif isinstance(author, str) and author.strip():
-            creators.append(normalize_author_name(author))
-    return creators
-
-
-def _ld_fields(rec: dict) -> dict:
-    part = rec.get("isPartOf") if isinstance(rec.get("isPartOf"), dict) else {}
-    return {
-        "title": _text(rec.get("headline") or rec.get("name")),
-        "creators": _creators_from_ld(rec),
-        "abstract": _text(rec.get("description") or rec.get("abstract")),
-        "doi": _record_doi(rec),
-        "container": _text(part.get("name")),
-        "volume": _text(part.get("volumeNumber")),
-        "issue": _text(part.get("issueNumber")),
-        "page": _pages(str(rec.get("pageStart") or ""), str(rec.get("pageEnd") or ""), ""),
-        "publisher": _text((rec.get("publisher") or {}).get("name")
-                           if isinstance(rec.get("publisher"), dict) else rec.get("publisher")),
-        "year": extract_year(str(rec.get("datePublished") or "")),
-    }
-
-
 def _meta_fields(metas: dict[str, list[str]]) -> dict:
-    def first(*names: str) -> str:
-        for name in names:
-            values = metas.get(name) or []
-            if values and values[0].strip():
-                return values[0]
-        return ""
-
-    return {
-        "title": _text(first("citation_title")),
-        "creators": [normalize_author_name(a) for a in metas.get("citation_author") or []
-                     if a.strip()],
-        "abstract": _text(first("citation_abstract")),
-        "doi": doi_from(first("citation_doi")),
-        "container": _text(first("citation_journal_title", "citation_container_title")),
-        "volume": _text(first("citation_volume")),
-        "issue": _text(first("citation_issue")),
-        "page": _pages(first("citation_firstpage"), first("citation_lastpage"),
-                       first("citation_pages", "citation_page")),
-        "publisher": _text(first("citation_publisher")),
-        "year": extract_year(first("citation_publication_date", "citation_date")),
-    }
-
-
-def _dc_fields(metas: dict[str, list[str]]) -> dict:
-    def first(*names: str) -> str:
-        for name in names:
-            values = metas.get(name) or []
-            if values and values[0].strip():
-                return values[0]
-        return ""
-
-    return {
-        "title": _text(first("dc.title")),
-        "creators": [normalize_author_name(a) for a in metas.get("dc.creator") or []
-                     if a.strip()],
-        "abstract": _text(first("dc.description")),
-        "doi": doi_from(first("dc.identifier")),
-        "container": _text(first("dc.source")),
-        "volume": "",
-        "issue": "",
-        "page": "",
-        "publisher": _text(first("dc.publisher")),
-        "year": extract_year(first("dc.date")),
-    }
+    # Per arm: the field names this platform prints, and its creator form — the shared reader
+    # widened, not re-written. The record's own fields come from the shared ``_ld_fields``;
+    # this is the meta fallback beside it.
+    return _fields(metas, csl_creators=True,
+                   extra={"container": ("citation_container_title",), "page": ("citation_page",)})
 
 
 def page_to_item(page_html: str, key: str) -> AcademicItem:
@@ -315,9 +174,9 @@ def page_to_item(page_html: str, key: str) -> AcademicItem:
     """
     doi = doi_from(key.split(":", 1)[1]) if key.lower().startswith("doi:") else doi_from(key)
     want = doi.lower().rstrip(".")
-    metas = _metas(page_html)
+    metas = _metas(page_html, keep=None)  # this parser reads non-item names too
     fields = _meta_fields(metas)
-    ld = _ld_fields(_json_ld(page_html, want))
+    ld = _ld_fields(_ld_record(page_html, want))
     matched = bool(ld["title"] or ld["creators"]) and (
         not want or (ld["doi"] or "").lower().rstrip(".") == want)
     from_ld = matched
@@ -407,20 +266,21 @@ class WileyBackend(GatedBackend):
         ``wiley:`` prefix is one of the accepted forms."""
         return normalize_key(key)
 
-    def _page(self, doi: str) -> str:
-        """Fetch the article page, turning a gate into one clear error.
+    def _page(self, normalized: str) -> tuple[str, str]:
+        """Fetch the article page as ``(html, landed url)``, turning a gate into one clear error.
 
         Replaces the inherited ``_page`` because the page lives at ``/doi/<DOI>`` rather than
         behind a ``doi.org`` hop. The shared per-key memo is kept, so ``get`` and
         ``get_attachment`` share one request.
         """
-        body = self._memo.get(doi)
-        if body is not None:
-            return body
-        url = f"{_SITE}/doi/{urllib.parse.quote(doi)}"
-        body = self._open(url).text
-        self._memo[doi] = body
-        return body
+        hit = self._memo.get(normalized)
+        if hit is not None:
+            return hit
+        url = f"{_SITE}/doi/{urllib.parse.quote(self._ident(normalized))}"
+        answer = self._open(url)
+        hit = (answer.text, str(answer.url) or url)
+        self._memo[normalized] = hit
+        return hit
 
     # -- Backend ---------------------------------------------------------------
 
@@ -430,9 +290,10 @@ class WileyBackend(GatedBackend):
         Replaces the inherited ``get`` for the TDM route: a gated page is not fatal when a
         ``tdm_token`` is configured, because that endpoint still has the bytes.
         """
-        doi = normalize_key(key)[4:]
+        normalized = self._target(key)
+        doi = self._ident(normalized)
         try:
-            body = self._page(doi)
+            body, landed = self._page(normalized)
         except HttpError as e:
             self._no_such_item(key, e)
         except BotWall:
@@ -447,16 +308,20 @@ class WileyBackend(GatedBackend):
                                 extra={"tdm_url": _tdm_url(doi)}, item_type="article")
         item = page_to_item(body, f"doi:{doi}")
         # No OA marking: Wiley records no open-access signal of its own in the page.
-        return self._finish_item(item, body, doi, mark_oa=False)
+        return self._finish_item(item, body, landed, mark_oa=False)
+
+    def extract_pdf_url(self, page_html: str, doi: str = "", want_id: str = "") -> str:
+        """Wiley's own shapes (``pdfdirect``, ``citation_pdf_url``) are this module's parser's."""
+        return extract_pdf_url(page_html, doi)
 
     def _pdf_link(self, body: str, item: AcademicItem, landed: str) -> str:
         # The key's DOI, not the page's ``citation_doi`` (a related card's may be parsed in).
         try:
-            return extract_pdf_url(body, _doi_from(item.key))
+            return extract_pdf_url(body, doi_from(item.key))
         except RuntimeError:  # an odd host must not cost the metadata
             return ""
 
-    def _tdm_pdf(self, doi: str) -> tuple[bytes | None, str]:
+    def _tdm_pdf(self, normalized: str) -> tuple[bytes | None, str]:
         """Try the TDM API first when a token is configured.
 
         Returns ``(bytes, "")`` on a PDF, ``(None, "")`` when the TDM route cannot say
@@ -464,7 +329,9 @@ class WileyBackend(GatedBackend):
         the page route either way — a stale or mistyped token must not cost a working cookie
         session — and reports the token's answer only if that route fails as well.
         """
-        url = _tdm_url(doi)
+        if not self.tdm_token:
+            return None, ""
+        url = _tdm_url(self._ident(normalized))
         try:
             response = self.fetch(url, headers={"Wiley-TDM-Client-Token": self.tdm_token})
         except HttpError as e:
@@ -478,41 +345,9 @@ class WileyBackend(GatedBackend):
             return response.content, ""
         return None, ""
 
-    def _no_such_item(self, key: str, e: HttpError):
-        """Answer 404/410 as ``NotFound`` and re-raise the rest (both read paths share it)."""
-        if e.status in (404, 410):
-            raise NotFound(f"[{self.name}] no such item: {key}") from e
-        raise
-
-    def get_attachment(self, key: str) -> bytes:
-        """Download the article PDF (an entitled session, or the TDM token, serves it)."""
-        doi = normalize_key(key)[4:]
-        data, tdm_reason = self._tdm_pdf(doi) if self.tdm_token else (None, "")
-        if data is not None:
-            return data
-        try:
-            page = self._page(doi)
-            url = extract_pdf_url(page, doi)
-        except RuntimeError:  # the page is gated too: the token's answer is the useful one
-            if not tdm_reason:
-                raise
-            raise Unavailable(tdm_reason) from None
-        except HttpError as e:  # ``HttpError`` is an ``Unavailable``, so this must come first
-            self._no_such_item(key, e)
-        if not url:
-            raise Paywalled(tdm_reason or (
-                f"[{self.name}] the article page carries no PDF link "
-                f"(not entitled, or the session needs an off-campus login)"))
-        try:
-            # The item URL is where an unentitled session would have landed anyway.
-            return self._gated_download(url, page, f"{_SITE}/doi/{urllib.parse.quote(doi)}")
-        except HttpError as e:  # before ``Unavailable``: ``HttpError`` is one
-            self._no_such_item(key, e)
-        except Unavailable:
-            # The token's answer is the more useful one when the page route is gated too.
-            if not tdm_reason:
-                raise
-            raise Unavailable(tdm_reason) from None
+    def _no_pdf_msg(self, landed: str) -> str:
+        return (f"[{self.name}] the article page carries no PDF link "
+                f"(not entitled, or the session needs an off-campus login)")
 
     def _not_entitled_reason(self, landed: str, response) -> str:
         """Why an HTML answer means "not entitled" here (Wiley says so in a redirect header)."""

@@ -4,7 +4,8 @@
 
 订阅出版社的全文只能在一只**已登录的真浏览器**里取：Cloudflare / WAF 的清关 cookie 同时绑 UA 与出口 IP、
 寿命只有分钟到小时级，手工搬 cookie 是每站必输的竞速。这里让浏览器自己持有并续期会话，页面与 PDF 都在页内取，
-凭据不离开浏览器。入口 `litcli/browser.py`、`litcli/commands/browser.py`，监督进程 `litcli/browser_broker.py`。
+凭据不离开浏览器。入口 `litcli/browser.py`（进程与租约在 `browser_proc.py`/`browser_client.py`）、
+`litcli/commands/browser.py`，监督进程 `litcli/browser_broker.py`。
 
 ## profile 与登录
 

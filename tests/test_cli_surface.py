@@ -13,8 +13,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from litcli import cli
-from litcli import completions as completions_mod
+from litcli import cli, completions as completions_mod
 from litcli.commands import graph
 from litcli.commands.parser import build_parser
 

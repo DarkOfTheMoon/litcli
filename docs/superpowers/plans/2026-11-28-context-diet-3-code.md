@@ -98,19 +98,22 @@ git commit -m "refactor: drop nine dead symbols; make _boolean_flag read the spe
   `acm.py`, `aiaa.py`, `aps.py`, `ieee.py`, `iop.py`, `tandf.py`, `_entitled.py`
 - Test: `tests/test_gated_sites.py`, per-site tests
 
-**Interfaces:** these already exist in `_gated` and are the target names —
-`_text` (110), `_unescaped_when_safe` (86), `_fields` (142, the meta reader), `doi_from` (177, takes an
-optional `prefix_re`), `_pdf_link` (355). These do not exist yet and move in: `_as_list(page)` (3 copies:
-`sciencedirect:204`, `wiley:179`, `springer:209`), `_metas(page_html) -> dict[str, list[str]]` (4 copies,
-incl. `scihub:111`), `_json_ld(page_html, want="")` (3), `_ld_fields(rec) -> dict` (3), `_record_doi(rec)`
-(2), `_creators_from_ld(rec) -> list` (2), `_dc_fields(metas) -> dict` (2). The nested `def first(*names)`
-inside `_meta_fields`/`_dc_fields` folds into the existing `_fields`/`first` at `_gated::_fields`.
+**Interfaces:** these already exist and are the target names —
+`_parse.py::_text`, `_parse.py::_unescaped_when_safe`, `_parse.py::_fields` (the meta reader),
+`_parse.py::doi_from` (takes an optional `prefix_re`), `_gated.py::GatedBackend._pdf_link`.
+These do not exist yet and move in: `_as_list(value)` (3 copies: `sciencedirect`/`wiley`/`springer`),
+`metas(page_html) -> dict[str, list[str]]` (4 copies, incl. `scihub`; it exists as `_cf_gate.py::metas`,
+which `_parse` imports as `_metas`), `_ld_record(page_html, want="")` (3; the name the per-site `_json_ld`
+landed under), `_ld_fields(rec) -> dict` (3), `_record_doi(rec)` (2), `_creators_from_ld(rec) -> list` (2),
+`_dc_fields(metas) -> dict` (2). The nested `def first(*names)` inside `_meta_fields`/`_dc_fields` folds
+into `_parse.py::_first`.
 
 - [ ] **Step 1: Hoist the seven missing helpers**
 
-Move one copy of each into `backends/_parse.py`, module level. `_json_ld`, `_ld_fields` and `_pdf_link` exist
-in another form there already only where noted; take the most complete copy and keep both behaviours under
-the shared name where the copies differ, saying in the docstring why. `_pages` is not a pure move: the two
+Move one copy of each into `backends/_parse.py`, module level. `_ld_fields` and `_pdf_link` exist in another
+form there already only where noted (`_ld_record` under that name replaces each site's `_json_ld`); take the
+most complete copy and keep both behaviours under the shared name where the copies differ, saying in the
+docstring why. `_pages` is not a pure move: the two
 copies strip their arguments and fall back to `first or single`, the base version to `single or first`. The
 third argument is `citation_pages` in `_fields` and `pagination` in `_ld_fields` — a range the site printed
 — so it must beat a lone first page: keep `single or first` and carry the copies' `strip` in.
@@ -124,7 +127,8 @@ bodies are not touched** — only callers of the moved helpers move.
 
 - [ ] **Step 3: Verify**
 
-`grep -rn "def _as_list\|def _metas\|def _pages\|def _json_ld\|def _ld_fields\|def _meta_fields\|def _record_doi\|def _creators_from_ld\|def _dc_fields\|def doi_from" litcli/backends/` → `_parse.py` only, with `_gated.py` re-exporting (plus `crossref._pdf_links`
+`grep -rn "def _as_list\|def metas\|def _pages\|def _ld_record\|def _ld_fields\|def _meta_fields\|def _record_doi\|def _creators_from_ld\|def _dc_fields\|def doi_from" litcli/backends/` → `_parse.py` only (`metas` in `_cf_gate.py`; `def _meta_fields` folding into `_fields` leaves no hit, which
+is the expected answer), with `_gated.py` re-exporting (plus `crossref._pdf_links`
 and `zotero_local.first_digit_year`, which are different functions). Full suite green; `coverage report` no
 file lower than baseline; ruff clean.
 

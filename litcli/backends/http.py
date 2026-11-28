@@ -22,8 +22,7 @@ from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponen
 from .. import cache, debug
 from ..debug import log
 from ..errors import Unavailable
-from ..transport import UA as DEFAULT_UA
-from ..transport import HttpError, Session
+from ..transport import UA as DEFAULT_UA, HttpError, Session
 from .base import Backend
 
 # Transient by nature: rate limiting (429) and the 5xx family, including Cloudflare's own

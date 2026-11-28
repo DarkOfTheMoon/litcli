@@ -20,15 +20,15 @@ Cambridge) so the fulltext chain never mistakes an AIP hit for a local-store att
 from __future__ import annotations
 
 import re
-from urllib.parse import urlparse
+from functools import partial
 
-from ..models import AcademicItem
-from ._cf_gate import load_cookie as _load_cookie
-from ._cf_gate import parse_cookie as _parse_cookie
-from ._gated import GatedBackend
-from ._gated import extract_pdf_url as _extract_pdf_url
-from ._gated import normalize_key as _normalize_key
-from ._gated import page_to_item as _page_to_item
+from ._cf_gate import load_cookie as _load_cookie, parse_cookie as _parse_cookie
+from ._gated import (
+    GatedBackend,
+    extract_pdf_url as _extract_pdf_url,
+    normalize_key as _normalize_key,
+    page_to_item as _page_to_item,
+)
 
 _SITE = "https://pubs.aip.org"
 
@@ -49,37 +49,19 @@ _PDF_PATH_RE = re.compile(
 _KEY_FORMS = "a DOI, aip:<DOI> or AIP article URL"
 
 
-def _on_aip(url: str) -> bool:
-    host = (urlparse(url).hostname or "").lower()
-    return any(host == s or host.endswith("." + s) for s in _ALLOWED_HOSTS)
-
-
 def normalize_key(key: str) -> str:
     """Classify a key and return ``doi:<DOI>`` or ``url:<AIP URL>``."""
     return _normalize_key(key, tag="aip", url_re=_URL_RE, forms=_KEY_FORMS,
                           embedded_doi_re=_URL_DOI_RE)
 
 
-
-def extract_pdf_url(page_html: str, doi: str = "", want_id: str = "") -> str:
-    """Return the article's PDF link, or "" when the page carries none."""
-    return _extract_pdf_url(page_html, doi, want_id, site=_SITE, pdf_path_re=_PDF_PATH_RE,
-                            template=_SITE + "/doi/pdf/{doi}", on_site=_on_aip, tag="aip")
-
-
-def page_to_item(page_html: str, key: str, url: str = "") -> AcademicItem:
-    """Normalize an article page to an :class:`AcademicItem`."""
-    return _page_to_item(page_html, key, url, source="aip", title_suffix="AIP Publishing")
-
-
-def parse_cookie(raw: str) -> dict[str, str]:
-    """Parse a cookie header / Netscape export, keeping only AIP rows."""
-    return _parse_cookie(raw, _COOKIE_HOSTS)
-
-
-def load_cookie(cookie: str = "", cookie_file: str = "") -> str:
-    """The cookie string from an inline string and/or a cookie file (both merged)."""
-    return _load_cookie(cookie, cookie_file, _COOKIE_HOSTS, "aip")
+#: The four site-bound readers, as partials of the shared ones.
+extract_pdf_url = partial(_extract_pdf_url, site=_SITE, pdf_path_re=_PDF_PATH_RE,
+                          template=_SITE + "/doi/pdf/{doi}", hosts=_ALLOWED_HOSTS,
+                          tag="aip")
+page_to_item = partial(_page_to_item, source="aip", title_suffix="AIP Publishing")
+parse_cookie = partial(_parse_cookie, hosts=_COOKIE_HOSTS)
+load_cookie = partial(_load_cookie, hosts=_COOKIE_HOSTS, name="aip")
 
 
 class AipBackend(GatedBackend):

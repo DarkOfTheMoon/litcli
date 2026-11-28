@@ -12,8 +12,7 @@ import tomllib
 from functools import cache
 from pathlib import Path
 
-from .backends import import_errors as _IMPORT_ERRORS
-from .backends import load_module
+from .backends import import_errors as _IMPORT_ERRORS, load_module
 from .backends._entitled import EntitledBackend
 from .backends.base import Backend
 from .errors import BadInput

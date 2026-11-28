@@ -16,6 +16,7 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from litcli import effort, project
+from litcli.backends.base import NotSupportedError
 from litcli.commands import survey
 from litcli.errors import BotWall, Unavailable
 from litcli.models import AcademicItem
@@ -167,7 +168,7 @@ class NeighbourOnly(FakeDiscovery):
     capabilities: ClassVar[set[str]] = {"read", "related"}
 
     def references(self, key, limit=5):
-        raise survey.NotSupportedError("references", self)
+        raise NotSupportedError("references", self)
 
     citing = references
 

@@ -7,8 +7,7 @@ import subprocess
 import sys
 
 from .. import config as config_mod
-from ..completions import build_spec
-from ..completions import render as render_completion
+from ..completions import build_spec, render as render_completion
 from ..config import get_all_backends, get_backend, write_backend_key
 from ..errors import LitcliError
 from ..paths import apply_browser_cache

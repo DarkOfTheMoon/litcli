@@ -13,8 +13,7 @@ import subprocess
 import sys
 import time
 
-from .. import browser_broker as broker
-from .. import paths
+from .. import browser_broker as broker, paths
 from ..backends._cf_gate import is_challenge_page, is_sign_in_page, is_waf_page
 from ..browser import (
     BrowserUnavailable,

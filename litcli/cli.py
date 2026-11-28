@@ -12,14 +12,19 @@ import os
 import sys
 
 from . import cache
-from .commands import browser as browser_cmd
-from .commands import data as data_cmd
-from .commands import diagnostics, export, fetch, graph, search
-from .commands import survey as survey_cmd
+from .commands import (
+    browser as browser_cmd,
+    data as data_cmd,
+    diagnostics,
+    export,
+    fetch,
+    graph,
+    search,
+    survey as survey_cmd,
+)
 from .commands.parser import build_parser
 from .config import load_config
-from .debug import enabled as debug_enabled
-from .debug import log, mask, set_enabled, set_verbose
+from .debug import enabled as debug_enabled, log, mask, set_enabled, set_verbose
 from .errors import LitcliError
 from .transport import set_proxy
 

@@ -55,9 +55,11 @@ litcli 是本机学术库与多来源检索的统一入口：把一条文献在�
 
 ## 子系统
 
-- **survey** `litcli/commands/survey.py` + `project.py`/`admission.py`/`scoring.py`/`effort.py`：把一个课题做成
-  可续跑的长跑项目，沿引文图谱逐跳收网，证据地板准入。见 [`docs/survey.md`](docs/survey.md)。
-- **browser** `litcli/browser.py` + `browser_broker.py` + `commands/browser.py`：订阅站的浏览器会话（用户
+- **survey** `litcli/commands/survey/`（`cmd`/`loop`/`walk`/`project`/`report`）+
+  `admission.py`/`scoring.py`/`effort.py`：把一个课题做成可续跑的长跑项目，沿引文图谱逐跳收网，证据地板
+  准入。见 [`docs/survey.md`](docs/survey.md)。
+- **browser** `litcli/browser.py` + `browser_proc.py`（进程与 profile）/`browser_client.py`（租约协议客户端）
+  + `browser_nav.py`/`browser_fetch.py` + `browser_broker.py` + `commands/browser.py`：订阅站的浏览器会话（用户
   profile 上恒为无头，只 `login` 开窗口），每个 profile 一个监督进程、租约共享、按归属决定退出去向。见
   [`docs/browser-session.md`](docs/browser-session.md)。
 

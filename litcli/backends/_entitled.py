@@ -25,6 +25,7 @@ from ..models import AcademicItem
 from ..pdf import is_pdf
 from ..transport import HttpError
 from ._cf_gate import is_challenge_page, is_sign_in_page, is_waf_page, session_cookie
+from ._parse import hosts_match
 from .http import HttpBackend
 
 
@@ -87,8 +88,7 @@ class EntitledBackend(HttpBackend):
 
     def matches_url(self, url: str) -> bool:
         """True when ``url`` lives on this site (a hit found elsewhere may still need us)."""
-        host = (urlparse(url).hostname or "").lower()
-        return any(host == s or host.endswith("." + s) for s in self.ALLOWED_HOSTS)
+        return hosts_match(url, self.ALLOWED_HOSTS)
 
     @property
     def has_session(self) -> bool:

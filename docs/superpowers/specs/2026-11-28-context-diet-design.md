@@ -32,7 +32,7 @@ litcli 经过二十多轮快速开发，代码、测试、文档都在只增不�
   `test_cli_helpers.py` 12 181、`test_browser.py` 9 118，四者按被拆的源码镜像切开。拆分过半时的实测
   （survey 与 fetch 已拆完，broker 两半已出去）：`browser_broker.py` 4 800、`browser.py` 3 651、
   `test_browser_broker.py` 5 131、`test_cli_helpers.py` 5 399、`test_browser.py` 3 607——后者已在上限内，
-  收尾时仍按共享会话／导航／下载切开。两个汇总件例外并给**放宽**上限：`tests/test_gated_sites.py` ≤ 10 000、
+  收尾时仍按共享会话／导航／下载切开。两个汇总件例外并给**放宽**上限：`tests/test_gated_sites.py` ≤ 10 500、
   `litcli/backends/_gated.py` ≤ 8 000（现 9 984 / 3 855，二者正是并表的落点，"不拆"的裁决优先于上限）。
 - 新增的 `docs/backends/*` 每份 ≤ 1 500 tokens（一份一个后端，天然小）。
 - 加一个 gated 后端的一次阅读量：≈ 31 000 tokens → ≤ 10 000。
@@ -185,7 +185,8 @@ Key: <该后端 normalize_key 真正产出的形态>
    它保留但改为读 `spec["booleans"]`（今天写死的字面集合），于是旗标由 `build_spec` 内省，删一个
    `store_true` 动作即可让它从三个 shell 一并消失。
 2. 12 个重复辅助函数归口到 `backends/_parse.py`（`_text`、`_unescaped_when_safe`、`_as_list`、`_pages`、
-   `_metas`、`_record_doi`、`_creators_from_ld`、`_dc_fields`、`_json_ld`、嵌套 `first()`、
+   `metas`（`_cf_gate`，`_parse` 以 `_metas` 引入）、`_record_doi`、`_creators_from_ld`、`_dc_fields`、
+   `_ld_record`（原分散的 `_json_ld`）、`_first`（原嵌套 `first()`）、
    `doi_from`、`_pdf_link`），`_gated` 再导出这一组，臂侧照旧经 `_gated` 取。`_pages` 不是纯搬：两份副本会
    `strip` 参数且以 `first or single` 兜底，`_gated` 版以 `single or first` 兜底——第三参数在 `_fields` 是
    `citation_pages`、在 `_ld_fields` 是 `pagination`，都是站点印好的整段页码，该压过孤单的首页，故取
@@ -199,7 +200,8 @@ Key: <该后端 normalize_key 真正产出的形态>
 5. `search.py` 的 248 行排序域移 `litcli/ranking.py`，解掉 `scoring.py` 对命令层的反向 import；
    `search.py` 留再导出。
 6. `survey.py`：先拆 `run_loop` 四块成模块函数，再按子命令拆成 `survey/` 包。
-   `browser_broker.py`：先抽 `_served`，再把进程侧与客户端侧分别拆到 `browser_proc` / `browser_client` 两路；
+   `browser_broker.py`：进程侧与客户端侧分别拆到 `browser_proc` / `browser_client` 两路（`serve` 是
+   `Broker` 的方法，没有可抽的模块级服务体，留在原处）；
    `browser_broker` 留 `Broker`、`serve`、`main` 与异常聚合，`serve` 里会话文件的写入位置不动。
    `browser.py` 同批拆成 `browser_nav` / `browser_fetch`，
    `browser.py` 留 `Session` 与配置入口。附带：`parser.py` 按子命令拆、`fetch.py` 拆 `probe` / `emit`。

@@ -7,8 +7,11 @@ docs = ["AGENTS.md", "README.md", "README.en.md", "skills/litcli/SKILL.md",
         "docs/contributing.md", "docs/contributing.en.md"]
 [exceptions]
 "litcli/backends/_gated.py" = 8000
-# The spec's relaxed cap for the merged site table (the alternative was not to merge).
-"tests/test_gated_sites.py" = 10000
+# The spec's relaxed cap for the merged site table: ten sites x one row each, plus IeeeTest
+# (no table row: Xplore keys on an arnumber). Measured 10 383 tokens once the review's
+# suffix, volume-padding and picked-key assertions landed here; the "do not split" ruling
+# beats the cap, so the cap carries the growth instead.
+"tests/test_gated_sites.py" = 10500
 # plan-3 Task 1 moved the OA marker tests to the instance method (+12 tok); the additions
 # above already recede as plan-2 Task 9 lands, so both fall together.
 # The spec caps the READMEs in bytes (18 000 / 20 000); these are the token guards that bind.
@@ -23,15 +26,4 @@ docs = ["AGENTS.md", "README.md", "README.en.md", "skills/litcli/SKILL.md",
 "docs/browser-session.en.md" = 2000
 "docs/contributing.md" = 4000
 "docs/contributing.en.md" = 4000
-# Part 3 splits these eight below the 6 000 / 8 000 caps; when it lands, delete these entries
-# so the real caps apply again. Pinned at the 2026-11-28 count until then.
-"litcli/browser.py" = 6707
-"litcli/browser_broker.py" = 11719
-"litcli/commands/fetch.py" = 6470
-"litcli/commands/survey.py" = 15135
-# Peak while plan-2 dedups this file in place; plan-3 Task 7's split deletes this entry outright.
-"tests/test_browser.py" = 9400
-"tests/test_browser_broker.py" = 12899
-# Raised for plan-2 Task 8's export and entrypoint cases (+60 lines); plan-3 Task 7 splits this file
-# and deletes the entry, so the 8 000 cap comes back then.
-"tests/test_cli_helpers.py" = 12500
+# Plan 3 splits landed; only the spec's own permanent relaxed cap stays.

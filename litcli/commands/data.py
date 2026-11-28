@@ -8,8 +8,7 @@ from __future__ import annotations
 import json
 import sys
 
-from .. import fulltext as fulltext_mod
-from .. import metadata
+from .. import fulltext as fulltext_mod, metadata
 from ..citation import render_intext
 from ..config import get_backend
 from ..errors import BadInput

@@ -9,8 +9,9 @@ the broker publishes -- so ``Session.page`` and ``Session.download`` are untouch
 A client holds a lease by keeping its ``hello`` connection open; EOF is the release, which
 the kernel does even when the client is SIGKILLed. The broker is a supervisor, not a proxy.
 
-This module holds the server (``Broker``, ``serve``, the command line ``main``). The process
-side it stands on is :mod:`litcli.browser_proc`, the client side :mod:`litcli.browser_client`;
+This module holds the server (``Broker``, whose ``serve`` is the accept loop, and the command
+line ``main``). The process side it stands on is :mod:`litcli.browser_proc`, the client side
+:mod:`litcli.browser_client`;
 both are re-exported here, so ``litcli.browser_broker`` still names everything it named
 before the split.
 """

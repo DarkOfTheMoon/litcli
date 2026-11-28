@@ -36,7 +36,7 @@ from .. import pdf as pdfutil
 from ..errors import BotWall, LitcliError, Unavailable, for_status
 from ..models import AcademicItem, extract_year, normalize_author_name
 from ..transport import Session
-from ._cf_gate import metas as _all_metas
+from ._gated import _metas, doi_from
 from .base import Backend
 
 # Mirrors tried in order; overridable via ``[backends.scihub].mirrors``. Probed 2026-10: ``.ru``
@@ -59,24 +59,9 @@ _ALGORITHMS = {"SHA-256": "sha256", "SHA-384": "sha384", "SHA-512": "sha512"}
 # Safety cap so a pathological ``maxNumber`` cannot hang the CLI.
 _MAX_TRIES = 5_000_000
 
-_DOI_PREFIX_RE = re.compile(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", re.I)
-_DOI_RE = re.compile(r"^10\.\d{4,9}/\S+$")
 
 
 # --- pure helpers (no network) ---
-
-def doi_from(key: str) -> str:
-    """Extract a bare DOI from a key form (``scihub/<doi>``, doi.org URL, ``doi:``, bare DOI).
-
-    Returns "" when the key is not DOI-shaped (e.g. a free-text title), which is how
-    :meth:`ScihubBackend.search` tells a resolvable query from a keyword one.
-    """
-    k = (key or "").strip()
-    if k.startswith("scihub/"):
-        k = k[len("scihub/"):]
-    k = _DOI_PREFIX_RE.sub("", k).strip()
-    return k if _DOI_RE.match(k) else ""
-
 
 def captcha_id(html: str) -> str:
     """Return the captcha session id from a challenge page, or "" when the page is not one."""
@@ -106,11 +91,6 @@ def solve_altcha(challenge: dict) -> str:
             return base64.b64encode(
                 json.dumps(payload, separators=(",", ":")).encode()).decode()
     raise BotWall(f"captcha unsolved within {max_number} tries")
-
-
-def _metas(html: str) -> dict[str, list[str]]:
-    """The article page's own ``citation_*`` meta, keyed by lowercased name."""
-    return _all_metas(html, keep=lambda name: name.startswith("citation_"))
 
 
 def extract_pdf_url(html: str, page_url: str = "") -> str:

@@ -5,8 +5,9 @@
 A subscription publisher's full text can only be fetched from a **real, signed-in browser**: a Cloudflare / WAF
 clearance cookie is bound to the user agent *and* the egress IP and lives for minutes to hours, so copying
 cookies by hand is a race lost per site. Here the browser keeps and renews its own session, pages and PDFs are
-fetched inside it, and the credentials never leave it. Entry points `litcli/browser.py`,
-`litcli/commands/browser.py`; supervisor `litcli/browser_broker.py`.
+fetched inside it, and the credentials never leave it. Entry points `litcli/browser.py` (process and lease in
+`browser_proc.py`/`browser_client.py`), `litcli/commands/browser.py`; supervisor
+`litcli/browser_broker.py`.
 
 ## Profile and sign-in
 

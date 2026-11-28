@@ -189,8 +189,8 @@ def _fields(metas: dict[str, list[str]], *, extra: dict[str, tuple[str, ...]] | 
         "title": _text(_first(metas, *names["title"])),
         "creators": [normalize_author_name(a) for a in creators] if csl_creators else creators,
         "container": _text(_first(metas, *names["container"])),
-        "volume": _first(metas, *names["volume"]),
-        "issue": _first(metas, *names["issue"]),
+        "volume": _text(_first(metas, *names["volume"])),
+        "issue": _text(_first(metas, *names["issue"])),
         # The page table reads first, last, then the site's own rendered forms.
         "page": _pages(_first(metas, names["page"][0]), _first(metas, names["page"][1]),
                        _first(metas, *names["page"][2:])),

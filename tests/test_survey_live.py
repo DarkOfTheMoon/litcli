@@ -24,9 +24,9 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import litcli.browser as browser
-from litcli import config, project
-from litcli.commands import browser as browser_cmd
-from litcli.commands import survey
+from litcli import config, paths, project
+from litcli.commands import browser as browser_cmd, survey
+from litcli.commands.survey import cmd, walk
 
 #: A heavily referenced, open-access paper: 115 references, an OA copy. Its DOI is what a
 #: user would type; the walk has to store the work id it belongs to.
@@ -51,8 +51,13 @@ class SurveyLiveTest(unittest.TestCase):
         self.root = Path(self._tmp.name)
         self.addCleanup(self._tmp.cleanup)
         self.cfg = config.load_config()
+        # Nothing may write into the user's real root: a path that ever falls back to
+        # `paths.project_root()` is redirected into this test's temp one.
+        self.paths = mock.Mock(wraps=paths)
+        self.paths.project_root.return_value = self.root
         for patcher in (mock.patch.dict(os.environ, {"LITCLI_NO_CACHE": "1"}),
-                        mock.patch.object(survey.project, "paths", survey.paths)):
+                        mock.patch.object(cmd, "paths", self.paths),
+                        mock.patch.object(walk, "paths", self.paths)):
             patcher.start()
             self.addCleanup(patcher.stop)
 
