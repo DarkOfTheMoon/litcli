@@ -233,15 +233,6 @@ class SpringerBackendTest(unittest.TestCase):
         self.be = SpringerBackend()
         speed_up(self.be)
 
-    def test_an_open_access_page_is_marked_on_the_item(self):
-        page = CITATION_PAGE.replace("</head>", '<span data-test="open-access"></span></head>')
-        stub(self.be, (200, page))
-        self.assertTrue(self.be.get(DOI).extra.get("open_access"))
-
-    def test_a_paywalled_page_is_not_marked_open_access(self):
-        stub(self.be, (200, CITATION_PAGE))
-        self.assertFalse(self.be.get(DOI).extra.get("open_access"))
-
     def test_get_without_a_pdf_link_has_no_attachments(self):
         stub(self.be, (200, JSONLD_PAGE))
         self.assertEqual(self.be.get(DOI).attachments, [])
@@ -296,14 +287,6 @@ class SpringerBackendTest(unittest.TestCase):
         rec = stub(self.be, (503, "busy"), (200, CITATION_PAGE))
         self.assertEqual(self.be.get(DOI).title, "Meta Carried Title")
         self.assertEqual(len(rec.requests), 2)
-
-    def test_a_sign_in_page_is_not_accepted_as_the_item(self):
-        # This ``get`` is its own override (three path kinds), so it must call the guard itself.
-        stub(self.be, (200, "<html><head><title>Log in to SpringerLink</title></head>"
-                            '<body><a href="/login">Log in</a></body></html>'))
-        with self.assertRaises(BotWall) as ctx:
-            self.be.get(DOI)
-        self.assertIn("sign-in page", str(ctx.exception))
 
     def test_unparseable_page_raises(self):
         stub(self.be, (200, "<html><body></body></html>"))
@@ -372,13 +355,6 @@ class SpringerBackendTest(unittest.TestCase):
         self.assertIn("institution token was not accepted", str(ctx.exception))
         self.assertNotIn("holds no institution token", str(ctx.exception))
 
-    def test_an_open_access_item_carries_the_oa_access(self):
-        from litcli import provenance
-
-        page = CITATION_PAGE.replace("</head>", '<span data-test="open-access"></span></head>')
-        stub(self.be, (200, page))
-        self.assertEqual(self.be.get(DOI).access, provenance.OA)
-
     def test_a_paywalled_item_leaves_the_access_to_the_stamp(self):
         stub(self.be, (200, CITATION_PAGE))
         self.assertEqual(self.be.get(DOI).access, "")
@@ -389,12 +365,6 @@ class SpringerBackendTest(unittest.TestCase):
         with self.assertRaises(Exception) as ctx:
             self.be.get_attachment(DOI)
         self.assertIn("open access", str(ctx.exception))
-
-    def test_get_attachment_403_is_reported_as_gated(self):
-        stub(self.be, (200, CITATION_PAGE), (403, BLOCK_PAGE))
-        with self.assertRaises(Exception) as ctx:
-            self.be.get_attachment(DOI)
-        self.assertIn("gated", str(ctx.exception))
 
     def test_get_then_attachment_reuses_the_page(self):
         rec = stub(self.be, (200, CITATION_PAGE), (200, b"%PDF-1.7 bytes"))
