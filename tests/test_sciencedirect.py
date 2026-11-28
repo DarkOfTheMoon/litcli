@@ -450,24 +450,34 @@ class ScienceDirectBackendTest(unittest.TestCase):
 class CookieTest(unittest.TestCase):
     """A session entitled in the user's browser is carried in as a ``Cookie`` header."""
 
-    def test_header_string_and_elsevier_rows_are_parsed(self):
+    def test_header_string_is_parsed_and_trimmed(self):
         got = parse_cookie("Cookie: cf_clearance=abc; SD_SESSION=xyz;")
         self.assertEqual(got, {"cf_clearance": "abc", "SD_SESSION": "xyz"})
-        # Either Elsevier host may carry the session (the bare zone too); other sites' rows drop.
-        raw = ("# Netscape HTTP Cookie File\n"
-               ".sciencedirect.com\tTRUE\t/\tTRUE\t0\tSD_SESSION\tsess\n"
-               ".example.com\tTRUE\t/\tTRUE\t0\tOTHER\tno\n"
-               ".elsevier.com\tTRUE\t/\tTRUE\t0\tcf_clearance\tclr\n")
-        self.assertEqual(parse_cookie(raw), {"SD_SESSION": "sess", "cf_clearance": "clr"})
+
+    def test_every_elsevier_host_row_is_kept_and_others_dropped(self):
+        # The accepted set is pinned: dropping a host would silently lose its session rows.
+        hosts = {"www.sciencedirect.com", "linkinghub.elsevier.com",
+                 "sciencedirect.com", "elsevier.com"}
+        self.assertEqual(set(ScienceDirectBackend.COOKIE_HOSTS), hosts)
+        # A browser export may hold the session on any of them (the bare zones too);
+        # a row for another site must not come through.
+        raw = "".join(f"{host}\tTRUE\t/\tTRUE\t0\tsess_{i}\tv\n"
+                      for i, host in enumerate(sorted(hosts)))
+        raw += ".example.com\tTRUE\t/\tTRUE\t0\tOTHER\tno\n"
+        self.assertEqual(parse_cookie(raw), {f"sess_{i}": "v" for i in range(len(hosts))})
 
     def test_blank_and_comments_are_skipped(self):
         self.assertEqual(parse_cookie("\n# c\n \n"), {})
 
-    def test_user_agent_override_rides_along(self):
-        be = ScienceDirectBackend(cookie="a=b", user_agent="Mozilla/5.0 (X11; Linux x86_64) Mine")
+    def test_cookie_and_user_agent_ride_along_on_a_direct_get(self):
+        # A PII key needs no doi.org hop; that direct request must carry the session as well.
+        be = ScienceDirectBackend(cookie="cf_clearance=a",
+                                  user_agent="Mozilla/5.0 (X11; Linux x86_64) Mine")
         speed_up(be)
         rec = stub(be, (200, JSONLD_PAGE))
         be.get(PII)
+        self.assertEqual(rec.cookies[0], "cf_clearance=a")
+        self.assertIn("sciencedirect.com", rec.urls[0])
         self.assertIn("Mine", rec.requests[0].headers.get("user-agent", ""))
 
     def test_cookie_file_is_read_and_merged_below_the_inline_value(self):
