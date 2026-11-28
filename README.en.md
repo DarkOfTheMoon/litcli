@@ -25,16 +25,16 @@ pip install .                                                    # Debian/Ubuntu
 litcli search "graph neural network" --limit 5            # every source by default; column 1 is `source/key`
 litcli data get 10.1038/s41598-024-80509-9 --backend crossref --format json
 litcli export 10.1038/s41598-024-80509-9 --backend crossref --format csljson
-litcli fetch 10.1038/s41598-024-80509-9            # saved to the current directory; stdout is the path
+litcli fetch 10.1038/s41598-024-80509-9            # saves to the current directory
 ```
 
 `search` covers every source by default; `--backend` narrows it. `--format json` prints one record per line and an
-empty result prints `[]`. The table marks what kind of copy a row is right after the key — `[oa]` openly
-licensed, `[entitled]` a subscription copy through your institution, `[public]` a public copy without an
-open licence, `[local]` your own library; JSON has the same in `access`. When `[public]` rows appear, one
-stderr line says so: those are copies such as Sci-Hub / Z-Library, **not an open-access licence**.
-`fetch` writes into the current directory (`--out DIR` overrides), prints only the path on stdout and its
-reasons on stderr; exit codes `0` file saved / `1` nothing found / `2` error.
+empty result prints `[]`. The table marks each row's copy type after the key — `[oa]` openly licensed,
+`[entitled]` a subscription copy through your institution, `[public]` a public copy without an open licence,
+`[local]` your own library; JSON has the same in `access`. `[public]` also triggers a stderr line naming
+Sci-Hub / Z-Library and saying **not an open-access licence**. `fetch` writes into the current directory
+(`--out DIR` overrides), prints only the path on stdout and its reasons on stderr; exit codes `0` file saved /
+`1` nothing found / `2` error.
 
 ## Install
 
@@ -59,7 +59,8 @@ litcli backends install-browser
 litcli backends install-browser --check   # self-test: launch it headless and report the version
 ```
 
-Browsers live in Playwright's own cache, survive upgrades and are kept on uninstall.
+Browsers live in Playwright's own cache (`~/.cache/ms-playwright` / `%LOCALAPPDATA%\ms-playwright`),
+survive upgrades and are kept on uninstall.
 
 **From source** (to change code or run the tests):
 
@@ -76,15 +77,15 @@ upgrade. Development uses `./bin/litcli` in the repo. PDF text extraction needs 
 `./install.sh --with-cnki` / `--with-douban` (Playwright).
 
 **Windows, from source**: `install.sh` and the completion scripts are POSIX-only; use
-`py -m venv .venv` and `pip install .`, or `bin\\litcli.cmd` inside the checkout. PDF previews need
-`pdftotext.exe` from poppler on `PATH`; completion covers bash/zsh/fish only.
+`py -m venv .venv`, `.\\.venv\\Scripts\\Activate.ps1` and `pip install .`, or `bin\\litcli.cmd` inside
+the checkout. PDF previews need `pdftotext.exe` from poppler on `PATH`; completion covers
+bash/zsh/fish only (generate it under Git Bash).
 
-Config lands per platform (`%APPDATA%\litcli\config.toml` on Windows, `~/.config/litcli/`
-elsewhere). Uninstall with `pip uninstall --break-system-packages litcli` (PEP 668 machines; not
+Config lands in `%APPDATA%\litcli\config.toml`. Uninstall with `pip uninstall --break-system-packages litcli` (PEP 668 machines; not
 needed in a venv) and remove `~/.config/litcli` and `~/.local/share/litcli`.
 
-Everything stays local: citations go into your own Zotero library, config into
-`~/.config/litcli/config.toml`, and the only outbound traffic is to the upstream APIs. `install.sh`
+Everything stays local: citations go into your own Zotero library and the only outbound traffic is to
+the upstream APIs. `install.sh`
 also distributes `skills/litcli/SKILL.md` to any detected agent and keeps a neutral copy under
 `~/.local/share/litcli/skill/`; `--no-skills` / `--skills-only` / `--skills <list>` control that.
 
@@ -100,14 +101,14 @@ both forms are accepted. Exit codes: `0` success (including no results), `2` err
 Search fans out: **a single failing source is silent by default** — `--verbose` (or `LITCLI_VERBOSE=1`) names
 which source failed and why. When every source failed it says so even without the flag and exits `2`, since that
 is not "nothing found". Commands whose result you need always speak up on failure. Metadata reads are cached
-for a day (`--no-cache` bypasses); sources are queried four at a time under a 45-second overall limit, so a
-stuck source is given up on. `search`, `fetch`, `export`, `refs`, `citing`, `related` are read-only; `data` writes.
+for a day in `~/.cache/litcli/cache` (only successful metadata reads are kept; `--no-cache` bypasses);
+sources are queried four at a time under a 45-second overall limit, so a stuck source is given up on. `search`, `fetch`, `export`, `refs`, `citing`, `related` are read-only; `data` writes.
 
 The table adds a short abstract snippet under each title (160 chars) and orders results by relevance (a title
 hit outweighs an abstract hit, covering every token adds more, ties go to citations then year); `--sort cited`
-switches to a pure citation ranking. Spellings of one thing count as the same word: plurals, a part of a
-compound (`viscoelastic` carries `elastic`), and same-topic aliases (reduced-order / ROM / PCA / microfluidic),
-with a spelled-out method name compressed to its acronym before comparing. Field filters are sent to the
+switches to a pure citation ranking. Spellings of one thing count as the same word: plurals, compounds
+(`viscoelastic` carries `elastic`) and topic aliases (reduced-order / ROM / PCA / microfluidic), method names
+compressed to acronyms. Field filters are sent to the
 backends and re-checked locally, so a source that ignores one cannot leak records. A citation badge reads
 `[cited N via source]` and says `(sources disagree)` when sources report different counts.
 
@@ -125,7 +126,7 @@ A backend without the field folds it into free text, or ignores it:
 | Command | What it does |
 |---|---|
 | `litcli search "X" [--all] [--backend B] [--type T] [--limit N] [--no-cite] [--format table\|json\|csl]` | candidate search; field filters and sorting above; `--no-cite` omits the in-table citation |
-| `litcli refs <key>` / `citing <key>` / `related <key>` (all take `--limit N`, `--sort cited`, `--format table\|json\|csl`) | cited works / citing works / semantic neighbours — the sources are asked in preference order (openalex → semanticscholar → opencitations → crossref → europepmc); `refs` and `related` keep asking the rest and merge them in by identity up to `--limit` (the citation indexes overlap too much for that to pay off on `citing`), a throttled one says `[skipped]` and the next is asked, and `--backend` or a `source/` prefix pins one source with no merging; with no neighbour list `related` falls back to a title-term search and says so |
+| `litcli refs <key>` / `citing <key>` / `related <key>` (all take `--limit N`, `--sort cited`, `--format table\|json\|csl`) | cited works / citing works / semantic neighbours — the sources are asked in preference order (openalex → semanticscholar → opencitations → crossref → europepmc); `refs` and `related` keep asking the rest and merge them in by identity up to `--limit` (`citing` takes only the first answer), a throttled one says `[skipped]` and the next is asked, and `--backend` or a `source/` prefix pins one source with no merging; with no neighbour list `related` falls back to a title-term search and says so |
 | `litcli export <key>... [--format csljson\|bibtex\|ris\|text] [--no-cite]` | citations; `csljson` feeds `pandoc --citeproc`. arXiv keys normalise to a DOI only with `--backend openalex\|crossref` |
 | `litcli fetch <DOI or publisher article URL> [--out DIR] [--no-download] [--lines N] [--email ADDR] [--scihub]` (the old `fetch fulltext <doi>` and the `--download` flag are still accepted) | save the fulltext: local store → Unpaywall → OpenAlex → Europe PMC → Zenodo → each publisher's subscription copy (tried automatically for its DOI prefixes, see the backend docs) → landing page; `--lines` also previews the first N text lines, `--email` is the Unpaywall/OpenAlex polite-pool address |
 | `litcli fetch --book "title\|ISBN" [--backend zlibrary\|doab\|openlibrary] [--limit N] [--pick N]` | book candidates → pick → full metadata → save the file (an ISBN takes this path automatically); `--limit` candidates, `--pick` chooses one |
@@ -135,9 +136,9 @@ A backend without the field folds it into free text, or ignores it:
 | `litcli data members <coll> [--no-recursive] [--limit N] [--format table\|json]` | list a collection's records (recurse by default, `--no-recursive` lists one level) |
 | `litcli backends install-browser [--check] [--dry-run] [--with-deps]` | download the browser; `--check` launches it headless, `--dry-run` only shows the source, `--with-deps` apt-installs OS libraries |
 | `litcli --version` | print the version and exit |
-| `litcli --no-cache <command>` | bypass the response cache (`LITCLI_NO_CACHE=1` does the same); entries live 24 h and only successful metadata reads are kept |
+| `litcli --no-cache <command>` | bypass the response cache (`LITCLI_NO_CACHE=1` does the same) |
 | `litcli --verbose <command>` | per-source failure lines for a search (silent by default; `LITCLI_VERBOSE=1` does the same), stderr only |
-| `litcli --debug <command>` | one line per request, status, duration and retry on stderr (`LITCLI_DEBUG=1` does the same); exceptions also print the stack, stdout is untouched |
+| `litcli --debug <command>` | requests, status, duration, pacing waits and retries on stderr (`LITCLI_DEBUG=1` does the same); exceptions also print the stack, stdout is untouched |
 
 **Writes** (Zotero only; read-only backends answer `[skipped]` and exit 2)
 
@@ -182,13 +183,13 @@ and 130/143 when a second Ctrl-C/SIGTERM aborts it, with the status settled to `
 Zotero, arXiv, Crossref and OpenAlex are enabled by default. Every other backend works with a one-off `--backend`
 without any config. The keyless OA corpora (`doaj`/`europepmc`/`doab`/`zenodo`) need no config to take part in
 `--all` and the default `fetch` chain; `config.toml` is for tuning them or opting other backends (`uspto`,
-`cnki`, `douban`) into the aggregation. CNKI and Douban additionally need a browser.
+`cnki`, `douban`) into the aggregation.
 
 Each backend's gate, session shape and key form are in [docs/backends/](docs/backends/README.en.md).
 
 | Backend | Capability | Entitlement |
 |---|---|---|
-| `zotero` | read / write / attachment | your local library |
+| `zotero` (registry key `zotero_local`) | read / write / attachment | your local library |
 | `arxiv` · `crossref` · `openalex` | read | free, no key |
 | `doaj` · `europepmc` · `doab` · `zenodo` | read | open access (OA), no key |
 | `semanticscholar` · `opencitations` | read | free, no key |
@@ -197,23 +198,23 @@ Each backend's gate, session shape and key form are in [docs/backends/](docs/bac
 | `douban` | read | Douban web |
 | `sciencedirect` · `wiley` | read | subscription content via your institution's entitlement (not OA) |
 | `springer` · `cambridge` | read | same; open-access / CC-licensed articles need no config |
-| `aip` · `acm` · `aps` · `iop` · `tandf` · `aiaa` · `ieee` | read | same; the site sits behind a Cloudflare / WAF challenge |
-| `scihub` | read | public copy (non-OA), DOI only |
+| `aip` · `acm` · `aps` · `iop` · `tandf` · `aiaa` · `ieee` | read | same; even OA articles need the session |
+| `scihub` | read | public copy (non-OA), opt-in via `--scihub`; DOI only |
 | `zlibrary` | read | public copy (non-OA) |
 
 Publishers only serve what your institution subscribes to or what is OA, one DOI at a time, at low frequency;
-a 403 is not a blocked IP — each site's gate, session and fallback shape is in its backend doc.
+a 403 is not a blocked IP.
 
-**Rather than copying cookies, use the browser session**: with Chrome installed, run
-`litcli browser login sciencedirect` (see `litcli browser status` for the site names) and sign
-in institutionally once in the window that opens. **Your own Chrome profile is the default**
-(`[browser].profile` empty or `user`): the sign-ins are already in it, and `login` only opens
-the site. `fetch` then pulls these publishers' fulltext through the same profile — the
-credentials never leave the browser and renew themselves.
-After the upgrade an installation with an empty setting moves to your own profile, and the old
-dedicated directory's sign-ins go idle; to stay on it, set `profile = "dedicated"` (this tool's
-own directory, separate from your Chrome). Enablement, `litcli browser stop`, leases and page
-handling are in [docs/browser-session.md](docs/browser-session.en.md).
+**Rather than copying cookies, use the browser session**: with Chrome installed, set
+`[browser].enabled = true` (off by default — without it `fetch` builds no session, and
+`browser login` / `status` only switch it on for their own run), then run `litcli browser login
+sciencedirect` (see `litcli browser status` for the site names) and sign in institutionally once in the
+window that opens. **Your own Chrome profile is the default** (`[browser].profile` empty or `user`): the
+sign-ins are already in it, and `login` only opens the site. `fetch` then pulls these publishers' fulltext
+through the same profile — the credentials never leave the browser and renew themselves.
+`profile = "dedicated"` switches to this tool's own directory (sign-ins separate from your Chrome);
+migration after an upgrade, `browser stop`, leases and page handling are in
+[docs/browser-session.md](docs/browser-session.en.md).
 
 ## Configuration
 
@@ -221,7 +222,7 @@ handling are in [docs/browser-session.md](docs/browser-session.en.md).
 overrides); with no file, a built-in default of Zotero + arXiv + Crossref + OpenAlex applies.
 Every backend a file lists is enabled; to keep a section's fields but turn it off, write
 `enabled = false` in it (this also covers the keyless OA corpora).
-Every field is documented in `config.example.toml`.
+Every field is documented in [`config.example.toml`](config.example.toml).
 
 ```toml
 [backends.zotero]
@@ -237,14 +238,13 @@ base = "http://localhost:23119/api"     # the write key is written by `litcli ba
 - Unauthorized writes fail with `HTTP 401` (exit code 2) and never touch the library.
 - Patent search needs a free USPTO key — patent records under keyless public sources are near zero.
 - Europe PMC returns JATS **text**, not a typeset PDF; Unpaywall landing pages fall through to the end of the chain.
-- arXiv may answer 406 in constrained sandboxes; `--all` skips failing backends and continues.
 - Sci-Hub resolves DOIs only (no keyword search); Z-Library has an anonymous daily download quota, relaxed by
   setting `email`/`password`.
-- A publisher PDF also has a site-side second acceptance gate: an expired session or no entitlement silently
-  downgrades to the abstract page, and `fetch` reports it with the link — per-site shapes are in the backend docs.
 - The binary installer ships no Chromium: CNKI/Douban need `litcli backends install-browser` first.
-- `api_key`, Z-Library credentials and the publisher `cookie` values are stored in plain text — keep them out
-  of public repositories.
+- `api_key`, Z-Library credentials and the publisher `cookie` / `cookie_file` values are stored in plain text:
+  `backends authorize` chmods the config 0600, values you edit by hand and an exported cookies.txt are not
+  covered, and on Windows chmod only clears the read-only bit — there the `%APPDATA%` ACL is what isolates it.
+- arXiv may answer 406 in constrained sandboxes; `--all` skips failing backends and continues.
 
 ## Layout
 

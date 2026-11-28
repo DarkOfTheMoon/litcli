@@ -15,15 +15,15 @@
 ```bash
 python3 -m venv .venv && . .venv/bin/activate              # 或用你已有的环境
 pip install .                                             # Debian/Ubuntu 的 PEP 668 环境改用 ./install.sh
-litcli search "graph neural network" --limit 5       # 默认搜全部来源；第一列 `来源/key` 可直接喂下一条
+litcli search "graph neural network" --limit 5       # 第一列 `来源/key` 可直接喂下一条
 litcli data get 10.1038/s41598-024-80509-9 --backend crossref --format json
 litcli export 10.1038/s41598-024-80509-9 --backend crossref --format csljson
 litcli fetch 10.1038/s41598-024-80509-9
 ```
 
-`--format json` 一行一条，空结果打印 `[]`。
+`search` 默认搜全部来源，`--backend` 收窄到单个；`--format json` 一行一条，空结果打印 `[]`。
 表格在 key 后标来源性质：`[oa]` 开放获取授权、`[entitled]` 机构订阅、`[public]` 公开副本（非 OA 授权）、
-`[local]` 你自己的库；JSON 里是对应的 `access` 字段。出现 `[public]` 时 stderr 另有一行说明：那是 Sci-Hub / Z-Library 的副本，**不是开放获取授权**，能否再用看许可。
+`[local]` 你自己的库；JSON 里是对应的 `access` 字段。`[public]` 行还会在 stderr 注明那是 Sci-Hub / Z-Library 副本。
 `fetch` 默认写到当前目录（`--out DIR` 另指），stdout 只有路径、失败原因走 stderr，退出码 `0` 拿到 / `1` 没有 / `2` 出错。
 
 ## 安装
@@ -46,13 +46,13 @@ litcli backends install-browser        # 安装后再跑，或在安装器里勾
 litcli backends install-browser --check  # 自检：无头启动一次并报版本
 ```
 
-浏览器落在 Playwright 自己的缓存，升级会继续复用，卸载也不删。
+浏览器落在 Playwright 自己的缓存（`~/.cache/ms-playwright` / `%LOCALAPPDATA%\ms-playwright`），升级会继续复用，卸载也不删。
 
 **从源码装**（要改代码、或要跑测试时）：
 
 ```bash
 pip install .                        # 装进当前环境（venv / 任意 Python 3.11+）
-./install.sh                         # Debian/Ubuntu 的 PEP 668 环境：--user 快照到 ~/.local，不动系统包
+./install.sh                         # PEP 668 环境：--user 快照到 ~/.local，不动系统包
 export PATH="$HOME/.local/bin:$PATH"  # 若 ~/.local/bin 还不在 PATH（写进 shell 启动文件可持久）
 litcli backends                      # 自测：列出已配置后端及能力
 ```
@@ -62,12 +62,13 @@ litcli backends                      # 自测：列出已配置后端及能力
 `./install.sh --with-cnki`（或 `--with-douban`）装浏览器依赖。
 
 升级就是重跑 `./install.sh`（覆盖快照）；卸载用 `pip uninstall --break-system-packages litcli`
-（PEP 668 机器上卸载同样要这个开关；venv 里不用）并删 `~/.config/litcli` 与 `~/.local/share/litcli`。
+（PEP 668 机器同样要；venv 里不用）并删 `~/.config/litcli` 与 `~/.local/share/litcli`。
 
-**Windows（源码）**：`install.sh` 与补全脚本是 POSIX 的，改用 `py -m venv .venv` 后 `pip install .`；
-仓库内调试用 `bin\\litcli.cmd`。PDF 预览需把 poppler 的 `pdftotext.exe` 放进 PATH；补全只有 bash/zsh/fish。
+**Windows（源码）**：`install.sh` 与补全脚本是 POSIX 的，改用 `py -m venv .venv` 后 `.\\.venv\\Scripts\\Activate.ps1`
+与 `pip install .`；仓库内调试用 `bin\\litcli.cmd`。PDF 预览需把 poppler 的 `pdftotext.exe` 放进 PATH；
+补全只有 bash/zsh/fish（PowerShell 下可在 Git Bash 里生成）。配置落在 `%APPDATA%\\litcli\\config.toml`。
 
-数据都留在本机：引文写进你自己的 Zotero 库，配置在 `~/.config/litcli/config.toml`，其余只有对外 API 请求。
+数据都留在本机：引文写进你自己的 Zotero 库，其余只有对外 API 请求。
 `install.sh` 还会把 `skills/litcli/SKILL.md` 分发给探测到的 agent（Claude Code / Codex / Cursor / Gemini），
 并留一份中立副本在 `~/.local/share/litcli/skill/`；`--no-skills` / `--skills-only` / `--skills <名单>` 控制分发。
 
@@ -79,7 +80,8 @@ litcli backends                      # 自测：列出已配置后端及能力
 退出码：`0` 成功（含无结果）；`2` 出错或后端不支持；`fetch` 另用 `1` 表示「没有全文」。
 
 检索是向外扇出：**单个来源失败默认不提**，`--verbose`（`LITCLI_VERBOSE=1`）才逐条说明来源与原因；全部来源都失败时即使不加开关也会明说并以 `2` 退出。
-其余需要确定结果的命令失败一律明说。元数据读取缓存一天（`--no-cache` 关闭），检索最多 4 路并发、整轮 45 秒上限；
+其余需要确定结果的命令失败一律明说。元数据读取缓存一天（`~/.cache/litcli/cache`，只存成功的元数据读取；`--no-cache` 关闭），
+检索最多 4 路并发、整轮 45 秒上限；
 `search` 等只读，`data` 写库。
 
 **检索与引文图谱**
@@ -87,7 +89,7 @@ litcli backends                      # 自测：列出已配置后端及能力
 | 命令 | 说明 |
 |---|---|
 | `litcli search "X" [--all] [--backend B] [--type T] [--limit N] [--no-cite]` | 检索候选（`--format table\|json\|csl`）；`--no-cite` 不在表格里附行内引文；字段过滤与排序见下节 |
-| `litcli refs <key>` / `citing <key>` / `related <key>`（均可 `--limit N`、`--sort cited`、`--format table\|json\|csl`） | 参考文献（回溯奠基）／引用该文的文献（前向跟进）／语义邻居；按 openalex → semanticscholar → opencitations → crossref → europepmc 依次问；`refs` 与 `related` 会把其余能答的源接着问完、按身份去重补到 `--limit`（`citing` 只取第一个答案，引文索引重叠太高），被限流就明说 `[skipped]` 换下一个，`--backend` 或 `源/` 前缀钉死一个源、不再补；该文没有邻居列表时退回按标题实词检索并标注 |
+| `litcli refs <key>` / `citing <key>` / `related <key>`（均可 `--limit N`、`--sort cited`、`--format table\|json\|csl`） | 参考文献（回溯奠基）／引用该文的文献（前向跟进）／语义邻居；按 openalex → semanticscholar → opencitations → crossref → europepmc 依次问；`refs` 与 `related` 会把其余能答的源接着问完、按身份去重补到 `--limit`（`citing` 只取第一个答案），被限流就明说 `[skipped]` 换下一个，`--backend` 或 `源/` 前缀钉死一个源、不再补；该文没有邻居列表时退回按标题实词检索并标注 |
 | `litcli data get <key> [--format table\|json\|csl]` | 单条全字段 |
 | `litcli export <key>... [--format csljson\|bibtex\|ris\|text] [--no-cite]` | 导出引文；`csljson` 可喂 `pandoc --citeproc`；`--no-cite` 只对 `text` 生效。arXiv key 仅在 `--backend openalex\|crossref` 下归一为 DOI |
 | `litcli fetch <DOI 或出版社文章 URL> [--out DIR] [--no-download] [--lines N] [--email ADDR] [--scihub]`（旧动词 `fetch fulltext <doi>`、旧旗标 `--download` 仍接受） | 保存全文：本地库 → Unpaywall → OpenAlex → Europe PMC → Zenodo → 各出版社订阅副本（按其 DOI 前缀自动尝试，见后端文档）→ 落地页；`--lines` 顺带预览正文前 N 行，`--email` 作为 Unpaywall/OpenAlex 礼貌池的联系邮箱 |
@@ -113,9 +115,9 @@ litcli backends                      # 自测：列出已配置后端及能力
 | `litcli --version` | 打印版本并退出 |
 | `litcli --no-cache <命令>` | 跳过响应缓存（`LITCLI_NO_CACHE=1` 同样生效） |
 | `litcli --verbose <命令>` | 失败来源的逐条说明（`LITCLI_VERBOSE=1` 同样生效），只写 stderr |
-| `litcli --debug <命令>` | 把请求、状态、耗时与重试写到 stderr（`LITCLI_DEBUG=1` 同样生效）；异常另印调用栈，stdout 不受影响 |
+| `litcli --debug <命令>` | 把请求、状态、耗时、限速等待与重试写到 stderr（`LITCLI_DEBUG=1` 同样生效）；异常另印调用栈，stdout 不受影响 |
 
-`data tree` / `data members <集合key>` 罗列集合；`--year` 等过滤在各后端的映射见下节。
+`data tree` 罗列集合树；`--year` 等过滤的映射见下节。
 
 ### 课题调查（survey）
 
@@ -128,7 +130,7 @@ litcli backends                      # 自测：列出已配置后端及能力
 | `litcli survey status <项目> [--why]` | 一行 JSON 状态（地板、停因、额度等） |
 | `litcli survey stop <项目>` | 写 `$.stop`，循环在下一个跳边界收尾 |
 
-档位决定走多宽，不决定收多少条——热的题一直走到额度或饱和，冷的题几跳没动静就自己停：
+档位决定走多宽，不决定收多少条——热的题一直走到额度或饱和，冷的题几跳没动静就自己停（被上限挤掉但过地板的条目留在前沿、不进集合）：
 
 | 档 | 前沿/跳 | 准入/跳 | 邻居/条 | 连续无准入即停 | openalex 上限 | arxiv 上限 | 每出版社 | 最长跳 |
 |---|---|---|---|---|---|---|---|---|
@@ -149,7 +151,7 @@ litcli backends                      # 自测：列出已配置后端及能力
 - **zotero** → 全部折进单个 `q`（`qmode=everything` 全字段命中）
 
 `cited_by_count` 取 openalex / crossref 的对应字段，table 显示 `[cited N via 来源]`（数不一致时标 `(sources disagree)`）。
-标题下有一行 160 字摘要片段。默认按相关度排序（`--sort cited` 改被引降序）；同义词按一个词计（单复数、复合词、方法缩写、场景别名）；
+标题下有一行 160 字摘要片段。默认按相关度排序（`--sort cited` 改被引降序）；同义词按一个词计（单复数、复合词、缩写、别名）；
 字段过滤除映射给后端，还会在本地再判一次，后端忽略时记录不漏出。
 
 ## 后端与授权边界
@@ -157,13 +159,12 @@ litcli backends                      # 自测：列出已配置后端及能力
 默认启用 Zotero、arXiv、Crossref、OpenAlex。其余随时可用单次 `--backend` 直接指定（不必写配置）。
 免 key 的 OA 语料（`doaj`/`europepmc`/`doab`/`zenodo`）**无需配置就参与** `--all` 聚合与 `fetch` 默认链；
 只有想在配置里调整它们、或让其它后端（如 `uspto`、`cnki`、`douban`）进入聚合，才需要写 `config.toml`。
-CNKI / 豆瓣另需浏览器依赖。
 
 每个后端的门槛、会话形态与键形状见 [docs/backends/](docs/backends/README.md)。
 
 | 后端 | 能力 | 授权 |
 |---|---|---|
-| `zotero` | 读 / 写 / 附件 | 你的本机库 |
+| `zotero`（注册表键 `zotero_local`） | 读 / 写 / 附件 | 你的本机库 |
 | `arxiv` · `crossref` · `openalex` | 读 | 开放，免 key |
 | `doaj` · `europepmc` · `doab` · `zenodo` | 读 | 开放获取（OA），免 key |
 | `semanticscholar` · `opencitations` | 读 | 开放，免 key |
@@ -171,25 +172,25 @@ CNKI / 豆瓣另需浏览器依赖。
 | `cnki` | 读 | 知网网页 |
 | `douban` | 读 | 豆瓣网页 |
 | `sciencedirect` · `wiley` | 读 | 订阅内容，凭你的机构授权（不是 OA） |
-| `springer` · `cambridge` | 读 | 订阅内容，凭你的机构授权（不是 OA）；金 OA / CC 许可条目免配置 |
-| `aip` · `acm` · `aps` · `iop` · `tandf` · `aiaa` · `ieee` | 读 | 订阅内容，凭你的机构授权（不是 OA）；站点在 Cloudflare / WAF 挑战后 |
-| `scihub` | 读 | 公开副本（非 OA 授权），只按 DOI |
+| `springer` · `cambridge` | 读 | 同上；金 OA / CC 许可条目免配置 |
+| `aip` · `acm` · `aps` · `iop` · `tandf` · `aiaa` · `ieee` | 读 | 同上；即使 OA 也要会话 |
+| `scihub` | 读 | 公开副本（非 OA 授权），加 `--scihub` 才兜底；只按 DOI |
 | `zlibrary` | 读 | 公开副本（非 OA 授权） |
 
-订阅出版社只取你机构已订阅或 OA 的正文，单 DOI、低频；被 403 不等于你的 IP 被封，逐站的闸、会话与降级形态见上面的后端文档。
+订阅出版社只取你机构已订阅或 OA 的正文，单 DOI、低频；被 403 不等于你的 IP 被封。
 
-**不想搬 cookie 就走浏览器会话**：装好 Chrome，`litcli browser login sciencedirect`（站点名见 `litcli browser status`），
+**不想搬 cookie 就走浏览器会话**：装好 Chrome，配置 `[browser].enabled = true`（默认 false，不配则 `fetch` 不建会话，
+`browser login` / `status` 只在自己那次运行里临时开），再 `litcli browser login sciencedirect`（站点名见 `litcli browser status`），
 在弹出的窗口里机构登录一次。**默认用你自己 Chrome 的 profile**（`[browser].profile` 留空或写 `user`）：登录态本来就在里头，
 `login` 只负责把站点开出来；之后 `fetch` 对这些出版社的取全文也走同一个 profile，凭据不离开浏览器、过期也会自己续。
-升级后留空的安装会改用你自己的 profile，原先专用目录里的登录态随之闲置；要沿用旧目录就写
-`profile = "dedicated"`（本工具自己的专用目录，登录态独立于你的 Chrome）。
-开关、`litcli browser stop`、租约与取页行为见 [docs/browser-session.md](docs/browser-session.md)。
+`profile = "dedicated"` 换成本工具的专用目录（登录态独立于你的 Chrome）；升级后的迁移、`browser stop`、租约与取页行为见
+[docs/browser-session.md](docs/browser-session.md)。
 
 ## 配置
 
 `~/.config/litcli/config.toml`（Windows 为 `%APPDATA%\litcli\config.toml`；`$LITCLI_CONFIG` 可另指）；
 没有配置时用内置默认（Zotero + arXiv + Crossref + OpenAlex）。文件里列出的后端默认全部启用，要临时关掉某段
-又留着字段就写 `enabled = false`。完整字段见 [`config.example.toml`](config.example.toml)。
+又留着字段就写 `enabled = false`（连免 key 的 OA 语料也适用）。完整字段见 [`config.example.toml`](config.example.toml)。
 
 ```toml
 [backends.zotero]
@@ -206,9 +207,8 @@ base = "http://localhost:23119/api"     # 写库 key 由 `litcli backends author
 - 专利检索要有 USPTO 免费 key：免 key 的公开源里专利记录趋近于 0。
 - Europe PMC 的 OA 全文是**文本（JATS XML）不是排版 PDF**；Unpaywall 只给落地页时退到链末并输出 `HTML` 提示浏览器打开。
 - Sci-Hub 只按 DOI 解析，不能关键词检索；Z-Library 匿名下载有每日配额，可在配置里填 `email`/`password` 放宽。
-- 订阅出版社的 PDF 另有一道站点侧验收关，会话失效或未订阅时会静默降级到摘要页，`fetch` 报因并给链接；各站表现见后端文档。
 - 二进制安装器不含 Chromium：知网 / 豆瓣要先 `litcli backends install-browser`，否则报错并给出该命令。
-- `api_key`、zlibrary 凭据与出版社 `cookie` 都是明文，别提交进公开仓库。
+- `api_key`、zlibrary 凭据与出版社 `cookie` / `cookie_file` 都是明文：`backends authorize` 会把配置 chmod 0600，手填的与导出的 cookies.txt 不会；Windows 上 chmod 只等于只读位，真正的隔离来自 `%APPDATA%` 的 ACL。
 - arXiv 在受限沙箱里可能返回 406；`--all` 会跳过失败的后端继续。
 
 ## 架构
@@ -226,5 +226,5 @@ ruff check litcli tests                 # 规则集固定在 pyproject.toml
 scripts/release.sh --check              # 发布门禁
 ```
 
-`release.sh` 先自检 `ruff` 与 `build`；`--binary` 发版另需 [GitHub CLI](https://cli.github.com)（`gh`）取另一平台安装器。
+`release.sh` 先自检 `ruff` 与 `build`（缺了直接给上面那条安装命令）；`--binary` 发版另需 [GitHub CLI](https://cli.github.com)（`gh`）取另一平台安装器。
 CI 跑在 GitHub 镜像仓（`DarkOfTheMoon/litcli`）；Gitee 是发布主仓，发布后由 `scripts/verify_release.sh vX.Y.Z` 复验产物。变更见 [`CHANGELOG.md`](CHANGELOG.md)。
