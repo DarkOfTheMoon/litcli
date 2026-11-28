@@ -27,7 +27,7 @@ _BACKEND_RE = re.compile(r"--backend\s+([a-z\\\\|]+)")
 # Only the table under this header counts — a name merely mentioned in prose must not stand in for
 # a missing row. The second cell tells the inventory apart from a look-alike table.
 _TABLE_HEADER_RE = re.compile(r"^\|\s*(?:Backend|后端)\s*\|\s*(?:Capability|能力)\s*\|")
-_BARE_CODE_RE = re.compile(r"`([a-z_]+)`")
+_BARE_CODE_RE = re.compile(r"`([a-z0-9_-]+)`")
 #: The documented alias for the registry's ``zotero_local``.
 _BACKEND_ALIASES = {"zotero": "zotero_local"}
 
@@ -41,12 +41,16 @@ def _commands(text):
     return set(_COMMAND_RE.findall(text))
 
 
+#: Both Markdown fence markers; a sample table is usually shown in one of them.
+_FENCE = ("```", "~~~")
+
+
 def _fenced(lines):
-    """Per line: True while inside a ``` fence, the fence markers themselves included."""
+    """Per line: True while inside a ``` or ~~~ fence, the fence markers themselves included."""
     flags = []
     inside = False
     for line in lines:
-        if line.lstrip().startswith("```"):
+        if line.lstrip().startswith(_FENCE):
             flags.append(True)
             inside = not inside
         else:
@@ -54,12 +58,22 @@ def _fenced(lines):
     return flags
 
 
+def _separator(lines, header):
+    """Whether the line after ``header`` is a table separator, i.e. a real table follows."""
+    nxt = lines[header + 1] if header + 1 < len(lines) else ""
+    return bool(re.fullmatch(r"\|[-:| ]+\|", nxt.strip()))
+
+
 def _table_backend_names(text):
     """Names in the first column of the backend table, in file order (duplicates kept)."""
     lines = text.splitlines()
     fenced = _fenced(lines)
-    # A header shown inside a fence is an example, not the live table.
-    start = next((i for i, line in enumerate(lines) if not fenced[i] and _TABLE_HEADER_RE.match(line)), None)
+    # A header shown inside a fence is an example, not the live table; the live one is followed by
+    # its ``---`` separator (checked, so a prose line quoting the header cannot win either).
+    start = next(
+        (i for i, line in enumerate(lines) if not fenced[i] and _TABLE_HEADER_RE.match(line) and _separator(lines, i)),
+        None,
+    )
     if start is None:
         return []
     names = []
@@ -167,6 +181,25 @@ class BackendTableParseTest(unittest.TestCase):
             "| Backend | Capability | Entitlement |\n|---|---|---|\n| `arxiv` | read | free |\n"
         )
         self.assertEqual(_table_backends(text), {"arxiv"})
+
+    def test_a_tilde_fenced_header_is_skipped(self):
+        text = (
+            "~~~\n| Backend | Capability |\n|---|---|\n| `ieee` | a sample |\n~~~\n\n"
+            "| Backend | Capability | Entitlement |\n|---|---|---|\n| `arxiv` | read | free |\n"
+        )
+        self.assertEqual(_table_backends(text), {"arxiv"})
+
+    def test_a_header_without_a_separator_is_not_a_table(self):
+        # A prose line quoting the header has no ``---`` row under it.
+        text = (
+            "| Backend | Capability | is the header.\nThe inventory follows.\n\n"
+            "| Backend | Capability |\n|---|---|\n| `arxiv` | read |\n"
+        )
+        self.assertEqual(_table_backends(text), {"arxiv"})
+
+    def test_a_name_with_a_digit_or_a_hyphen_is_read(self):
+        text = "| Backend | Capability |\n|---|---|\n| `x2` · `y-z` | read |\n"
+        self.assertEqual(_table_backends(text), {"x2", "y-z"})
 
     def test_a_missing_table_parses_as_empty(self):
         # The stray `|` table must not stand in for the backend inventory.

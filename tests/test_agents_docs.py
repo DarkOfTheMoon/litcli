@@ -45,11 +45,30 @@ def _pinned(path):
     return lines[0].removeprefix("Gate: ").strip(), lines[1].removeprefix("Key: ").strip()
 
 
+#: Both Markdown fence markers; a sample table is usually shown in one of them.
+_FENCE = ("```", "~~~")
+
+
+def _fenced(lines):
+    """Per line: True while inside a ``` or ~~~ fence, the fence markers themselves included."""
+    flags = []
+    inside = False
+    for line in lines:
+        if line.lstrip().startswith(_FENCE):
+            flags.append(True)
+            inside = not inside
+        else:
+            flags.append(inside)
+    return flags
+
+
 def _header_line(lines, header, path):
-    """The index of ``header``; a missing header is an assertion, not a ``ValueError``."""
-    if header not in lines:
+    """The index of the first unfenced ``header``; a missing one is an assertion, not a ``ValueError``."""
+    fenced = _fenced(lines)
+    start = next((i for i, line in enumerate(lines) if line == header and not fenced[i]), None)
+    if start is None:
         raise AssertionError(f"{path}: missing the {header!r} header")
-    return lines.index(header)
+    return start
 
 
 def _agents_rows():
@@ -153,7 +172,7 @@ class DocSetTest(unittest.TestCase):
                 doc = (importlib.import_module(cls.__module__).__doc__ or "").strip()
                 self.assertGreaterEqual(len(doc), 120)
                 self.assertGreaterEqual(len(doc.splitlines()), 3)
-                self.assertGreaterEqual(sum(doc.count(mark) for mark in ".!?"), 2)
+                self.assertGreaterEqual(len(re.findall(r"[.!?](?:\s|$)", doc + ".")), 2)
 
     def test_the_index_has_one_row_per_backend(self):
         for index, suffix in INDEXES:
@@ -169,12 +188,14 @@ class DocSetTest(unittest.TestCase):
             rows = {row[0]: row for row in _index_rows(index) if row}
             for name, cls in config._registry().items():
                 with self.subTest(index=index, backend=name):
-                    _, _, gate, key, capability = rows[name]
+                    row = rows.get(name)
+                    self.assertIsNotNone(row, name)
+                    _, _, gate, key, capability = row
                     doc_gate, doc_key = _pinned(DOCS / f"{name}{suffix}")
                     self.assertEqual(gate, doc_gate)
                     self.assertEqual(key, doc_key)
                     self.assertEqual(
-                        sorted(c for c in capability.split(",") if c),
+                        sorted(c.strip() for c in capability.split(",") if c.strip()),
                         sorted(cls.capabilities.fget(cls)),
                     )
 
@@ -193,7 +214,8 @@ class AgentsTableTest(unittest.TestCase):
         rows = {row[0]: row for row in _agents_rows()}
         for name, cls in config._registry().items():
             with self.subTest(backend=name):
-                row = rows[name]
+                row = rows.get(name)
+                self.assertIsNotNone(row, name)
                 self.assertEqual(len(row), 5, row)
                 _, module, base, gate, capability = row
                 self.assertEqual(module, cls.__module__.rsplit(".", 1)[-1])
