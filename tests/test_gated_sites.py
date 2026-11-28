@@ -32,13 +32,13 @@ class Site:
     _NO_SESSION: ClassVar[dict] = {"springer": "no institution token"}
     #: The phrase it uses when a session is configured but the site is not entitled.
     _NOT_ENTITLED: ClassVar[dict] = {"springer": "was not accepted",
-                     "cambridge": "instead of the PDF",
-                     "sciencedirect": "second ScienceDirect acceptance gate"}
+                                     "cambridge": "instead of the PDF",
+                                     "sciencedirect": "second ScienceDirect acceptance gate"}
     #: A cookie value the site itself reads as an entitlement (else the clearance cookie).
     _SESSION_COOKIE: ClassVar[dict] = {"springer": "sim-inst-token=abc"}
     #: The documented bare-prefix form the bad-key message must spell out.
     _PREFIX_FORM: ClassVar[dict] = {"sciencedirect": "PII"}
-    #: The pages' own open-access badge (ScholarOne/SpringerLink use a data attribute).
+    #: The page's own open-access badge (SpringerLink marks it with a data attribute).
     _BADGE: ClassVar[dict] = {"springer": '<span data-test="open-access">OA</span>'}
 
     def __init__(self, name, module, backend, doi, page_url, pdf_url, gate,
@@ -197,7 +197,9 @@ SITES = (
          "https://pubs.aip.org/pop/article-pdf/1/12/4022/260756/12345678/4022_1_online.pdf",
          "cf",
          modern_url=("https://pubs.aip.org/pop/article/1/12/4022/260756/"
-                     "Local-modes-of-field-reversed-configurations")),
+                     "Local-modes-of-field-reversed-configurations"),
+         dc_page=('<meta name="dc.title" content="aip dc title">'
+                  '<meta name="dc.identifier" content="10.1063/1.5037640">')),
     Site("cambridge", cambridge, cambridge.CambridgeBackend, "10.1017/S0022112021000871",
          "https://www.cambridge.org/core/journals/journal-of-fluid-mechanics/article/slug/"
          "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
@@ -242,6 +244,14 @@ class KeyShapeTest(unittest.TestCase):
         for s in SITES:
             with self.subTest(s.name):
                 self.assertEqual(s.module.normalize_key(s.page_url), s.url_key)
+
+    def test_a_page_path_carrying_an_internal_id_stays_a_url(self):
+        # AIP's modern path carries a numeric id, not the DOI; the page promotes it later.
+        for s in SITES:
+            if not s.modern_url:
+                continue
+            with self.subTest(s.name):
+                self.assertEqual(s.module.normalize_key(s.modern_url), f"url:{s.modern_url}")
 
     def test_a_bare_prefix_reports_the_documented_forms(self):
         for s in SITES:
@@ -431,7 +441,17 @@ class BackendTest(unittest.TestCase):
             with self.subTest(s.name):
                 self.assertEqual(s.backend.GATE_KIND, s.gate)
 
-    def test_a_doi_goes_through_doi_org_and_lands_on_the_site(self):
+    def test_the_cookie_loader_keeps_the_inline_session(self):
+        # The module's ``load_cookie`` wrapper is the public entry to the shared loader; it
+        # must pass its own host filter and site name through and return the pairs joined.
+        for s in SITES:
+            with self.subTest(s.name):
+                self.assertEqual(s.module.load_cookie("cf_clearance=abc"),
+                                 "cf_clearance=abc")
+
+    def test_a_doi_read_lands_on_the_site(self):
+        # A DOI starts at doi.org where the reader resolves it that way; SpringerLink/Wiley
+        # build the article URL from the DOI themselves and never make that hop.
         for s in SITES:
             with self.subTest(s.name):
                 be = self.make(s)
@@ -762,13 +782,24 @@ class IeeeTest(unittest.TestCase):
             be.get(self.URL)
         self.assertIn("sign-in page", str(ctx.exception))
 
+    def is_open_access(self, page):
+        return ieee.IeeeBackend().is_open_access(page)
+
+    def test_the_module_wrappers_pass_the_ieee_hosts_and_name(self):
+        # The wrappers are what the module still exports in place of the re-exports.
+        raw = "ieeexplore.ieee.org\tTRUE\t/\tTRUE\t0\tcf_clearance\tabc"
+        self.assertEqual(ieee.parse_cookie(raw), {"cf_clearance": "abc"})
+        self.assertEqual(ieee.load_cookie("cf_clearance=abc"), "cf_clearance=abc")
+        self.assertEqual(ieee.page_to_item(self.page(), f"url:{self.URL}", self.URL).title,
+                         "Ieee title")
+
     def test_the_nav_wording_alone_is_not_open_access(self):
         # Xplore's nav and footer say "Open Access" on every page, paywalled ones included.
-        self.assertFalse(ieee.is_open_access('<nav><a href="/xplore/access">Open Access</a></nav>'))
+        self.assertFalse(self.is_open_access('<nav><a href="/xplore/access">Open Access</a></nav>'))
 
     def test_the_badge_class_is_open_access(self):
-        self.assertTrue(ieee.is_open_access('<span class="document-badge open-access">OA</span>'))
-        self.assertTrue(ieee.is_open_access("<span class='open-access'>OA</span>"))
+        self.assertTrue(self.is_open_access('<span class="document-badge open-access">OA</span>'))
+        self.assertTrue(self.is_open_access("<span class='open-access'>OA</span>"))
 
     def test_the_meta_query_tail_survives(self):
         # stampPDF wants ``tag``/``isnumber`` beside ``arnumber``; the meta value is authoritative.

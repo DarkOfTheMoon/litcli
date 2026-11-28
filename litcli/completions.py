@@ -103,11 +103,6 @@ def _path_key(path: tuple) -> str:
     return " ".join(path)
 
 
-def _pos(path: tuple, rel: int) -> str:
-    """Name of the file-positional at a command path/relative index, or ''. """
-    return str(FILE_POSITIONALS.get(path, {}).get(rel, ""))
-
-
 def render(shell: str, spec: dict) -> str:
     """Render the completion script for ``shell`` from ``spec``."""
     renderers = {"bash": _render_bash, "zsh": _render_zsh, "fish": _render_fish}
@@ -368,7 +363,7 @@ def _fish_lines(spec: dict) -> list[str]:
                 lines.append(f"complete -c litcli -n '{cond}' -l {name} -a '{_join(choices)}'")
             elif flag in spec["files"]:
                 lines.append(f"complete -c litcli -n '{cond}' -l {name} -r -F")
-            elif flag in spec["booleans"] or _boolean_flag(flag):
+            elif _boolean_flag(flag, spec):
                 lines.append(f"complete -c litcli -n '{cond}' -l {name}")
             else:
                 # A value flag with no enumerated choices (``--title``, ``--limit``): keep it on
@@ -380,9 +375,9 @@ def _fish_lines(spec: dict) -> list[str]:
     return lines
 
 
-def _boolean_flag(flag: str) -> bool:
+def _boolean_flag(flag: str, spec: dict) -> bool:
     """store_true/-type flags take no value; fish registers them without ``-r``."""
-    return flag in {"--all", "--no-cite", "--no-recursive", "--force", "--download", "--version"}
+    return flag in spec["booleans"]
 
 
 def _render_fish(spec: dict) -> str:

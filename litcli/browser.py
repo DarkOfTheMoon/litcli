@@ -414,18 +414,6 @@ class Session:
             # once, and it must not arrive while the old one still holds the profile.
             _wait_replaced(port, self._profile)
 
-    def alive_elsewhere(self) -> bool:
-        """Whether some other process currently holds a lease on the broker."""
-        info = browser_broker.read_session()
-        if not info:
-            return False
-        try:
-            lease = browser_broker.connect(info["control_port"], headless=self._headless)
-        except browser_broker.BrokerUnavailable:
-            return False
-        lease.close()
-        return True
-
     # -- work ------------------------------------------------------------------
 
     def _page(self):

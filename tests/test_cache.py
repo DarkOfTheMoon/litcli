@@ -48,12 +48,6 @@ class RoundTripTest(_TmpCache):
         cache.put("k", "body")
         self.assertIsNone(cache.get("k"))
 
-    def test_clear_removes_entries(self):
-        cache.put("a", "x")
-        cache.put("b", "y")
-        self.assertEqual(cache.clear(), 2)
-        self.assertEqual(cache.clear(), 0)
-
 
 class PruneTest(_TmpCache):
     def _age(self, key, seconds):

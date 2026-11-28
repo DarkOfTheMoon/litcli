@@ -136,17 +136,3 @@ def _maybe_prune() -> None:
             p.unlink()
         except OSError:
             continue
-
-
-def clear() -> int:
-    """Remove every entry; returns how many were removed."""
-    root = cache_dir()
-    removed = 0
-    try:
-        for p in root.rglob("*"):
-            if p.is_file():
-                p.unlink()
-                removed += 1
-    except OSError:
-        pass
-    return removed

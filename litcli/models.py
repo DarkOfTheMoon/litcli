@@ -246,14 +246,6 @@ class AcademicItem:
 
     # --- internal helpers ---
 
-    def _combine_authors(self) -> str:
-        if not self.creators:
-            return "Anon"
-        names = [self._author_str(a) for a in self.creators[:3]]
-        if len(self.creators) > 3:
-            names = [*names[:2], "et al."]
-        return ", ".join(names)
-
     @staticmethod
     def _author_str(a: dict) -> str:
         if a.get("literal"):

@@ -20,7 +20,6 @@ from ._cf_gate import load_cookie as _load_cookie
 from ._cf_gate import parse_cookie as _parse_cookie
 from ._gated import GatedBackend
 from ._gated import extract_pdf_url as _extract_pdf_url
-from ._gated import is_open_access as is_open_access
 from ._gated import normalize_key as _normalize_key
 from ._gated import page_to_item as _page_to_item
 

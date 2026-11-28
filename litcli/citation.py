@@ -12,10 +12,6 @@ from collections.abc import Iterable
 from .models import AcademicItem
 
 
-def item_to_csl(item: AcademicItem) -> dict:
-    return item.to_csl()
-
-
 def render_intext(items: Iterable[AcademicItem]) -> list[str]:
     """Minimal author-date in-text citation, e.g. ``Smith, Jones & Lee 2002``."""
     out = []
