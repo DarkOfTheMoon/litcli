@@ -44,7 +44,7 @@ douban = ["playwright>=1.40,<2"]
 # Maintainer tools: packaging (`python3 -m build`), lint (the ruff CI and release gates run),
 # and the freezer `scripts/build_binary.sh` uses. ruff is pinned so the lint gate cannot
 # change its rule set under a release run.
-dev = ["build>=1.2,<2", "ruff==0.17.3", "pyinstaller>=6.10,<7"]
+dev = ["build>=1.2,<2", "ruff==0.17.3", "pyinstaller>=6.10,<7", "tiktoken>=0.7,<1"]
 
 [project.urls]
 Homepage = "https://gitee.com/simult/litcli"

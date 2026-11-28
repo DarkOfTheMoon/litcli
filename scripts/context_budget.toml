@@ -1,0 +1,14 @@
+source = 6000
+test = 8000
+docs = ["AGENTS.md", "README.md", "README.en.md", "skills/litcli/SKILL.md",
+        "config.example.toml", "docs/backends/*.md"]
+[exceptions]
+"litcli/backends/_gated.py" = 8000
+"tests/test_gated_sites.py" = 10000
+# The spec's README limits are in bytes (18 000 / 20 000); these are the token equivalents,
+# measured at the time of writing (31 293 B -> 11 440 tok, 32 686 B -> 8 422 tok).
+"README.md" = 6500
+"README.en.md" = 5200
+"docs/backends/README.md" = 1500
+"docs/backends/README.en.md" = 1500
+"AGENTS.md" = 3000
