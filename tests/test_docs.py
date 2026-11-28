@@ -23,7 +23,9 @@ _COMMAND_RE = re.compile(r"`litcli\s+([a-z][a-z-]*)")
 _BACKEND_RE = re.compile(r"--backend\s+([a-z\\\\|]+)")
 # The backend table's first column is the surviving inventory now that the "what is fetched" column
 # lives in docs/backends/: backends are written there as bare code spans, joined by a middle dot.
-_TABLE_CELL_RE = re.compile(r"^\|([^|]*)\|", re.MULTILINE)
+# Only the table under this header counts — a name merely mentioned in prose must not stand in for
+# a missing row.
+_TABLE_HEADER_RE = re.compile(r"^\|\s*(?:Backend|后端)\s*\|", re.MULTILINE)
 _BARE_CODE_RE = re.compile(r"`([a-z_]+)`")
 #: The documented alias for the registry's ``zotero_local``.
 _BACKEND_ALIASES = {"zotero": "zotero_local"}
@@ -39,11 +41,17 @@ def _commands(text):
 
 
 def _table_backends(text, registry):
-    known = set(registry) | set(_BACKEND_ALIASES)
+    """Names in the first column of the backend table; ``registry`` is kept for the call sites."""
+    lines = text.splitlines()
+    start = next((i for i, line in enumerate(lines) if _TABLE_HEADER_RE.match(line)), None)
+    if start is None:
+        return set()
     names = set()
-    for cell in _TABLE_CELL_RE.findall(text):
-        names.update(_BARE_CODE_RE.findall(cell))
-    return {_BACKEND_ALIASES.get(n, n) for n in names if n in known}
+    for line in lines[start + 2:]:  # skip the header and its --- separator
+        if not line.startswith("|"):
+            break
+        names.update(_BARE_CODE_RE.findall(line.split("|")[1]))
+    return {_BACKEND_ALIASES.get(n, n) for n in names}
 
 
 def _backends(text, registry):
