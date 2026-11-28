@@ -283,7 +283,8 @@ Budget: 60 added lines total. Stop there.
 - [ ] **Step 1: `cmd_export`**
 
 Stub a backend via the existing `_run` helper, then for each of `csljson`, `bibtex`, `ris`, `text` assert the
-output shape (valid JSON list / contains `@` / contains `TY  - ` / contains the author-date string).
+output shape (one bare JSON object for a single key and a valid JSON list for several / contains `@` /
+contains `TY  - ` / contains the author-date string).
 
 - [ ] **Step 2: `render_tree`**
 
