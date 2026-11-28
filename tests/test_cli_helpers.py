@@ -285,7 +285,7 @@ class PrintItemsTest(unittest.TestCase):
 
 
 class RenderTreeTest(unittest.TestCase):
-    def test_siblings_branch_and_nesting_indents_by_depth(self):
+    def test_siblings_branch_and_indent_by_depth(self):
         nodes = [{"key": "A", "name": "alpha", "parent": ""},
                  {"key": "B", "name": "beta", "parent": "A"},
                  {"key": "D", "name": "delta", "parent": "A"},
@@ -297,13 +297,13 @@ class RenderTreeTest(unittest.TestCase):
         cycle = [{"key": "A", "name": "alpha", "parent": "B"},
                  {"key": "B", "name": "beta", "parent": "A"}]
         self.assertEqual(render_tree(cycle), "")
-        # A grandchild naming the root also leaves no root: one parent per key.
+        # A grandchild naming the root also leaves no root.
         back = [{"key": k, "name": k, "parent": p} for k, p in
                 (("A", ""), ("B", "A"), ("C", "B"), ("A", "C"))]
         self.assertEqual(render_tree(back), "")
         self.assertEqual(render_tree([]), "")
         self.assertEqual(render_tree([{"key": "X", "name": "", "parent": ""}]), "")
-        # A duplicated node is what reaches ``walk`` twice; only ``seen`` stops it.
+        # Only the seen guard stops a duplicated node being walked twice.
         twice = [{"key": k, "name": k, "parent": p} for k, p in (("A", ""), ("B", "A"))] * 2
         self.assertEqual(render_tree(twice), "  ├─ A  (A)\n  │  ├─ B  (B)")
 
@@ -322,7 +322,7 @@ class ExportTest(unittest.TestCase):
             return replace(self.item, key=key)
 
     def _run(self, argv):
-        # FetchFulltextTest._run patches another command module, so they do not fold.
+        # FetchFulltextTest._run patches another module, so no fold.
         store, buf, err = self._Store(), io.StringIO(), io.StringIO()
         self.store = store
         with mock.patch("litcli.commands.keys.get_backend", return_value=store), \
@@ -331,12 +331,13 @@ class ExportTest(unittest.TestCase):
         return rc, buf.getvalue(), err.getvalue()
 
     def test_each_format_keeps_its_documented_shape(self):
-        # One key is the bare object; the list is the multi-key shape, pinned below.
+        # One key: the bare object; the list is pinned below.
+        bib = "Smith, Jo (2020). A title."  # the bibliography line the text formats print
         checks = {"csljson": lambda out: json.loads(out)["title"] == "A title",
                   "bibtex": lambda out: out.startswith("@article"),
                   "ris": lambda out: "TY  - " in out,
-                  "text": lambda out: "(Smith 2020)" in out,
-                  "text --no-cite": lambda out: "(Smith 2020)" not in out}
+                  "text": lambda out: "(Smith 2020)" in out and bib in out,
+                  "text --no-cite": lambda out: "(Smith 2020)" not in out and bib in out}
         for fmt, check in checks.items():
             with self.subTest(fmt):
                 rc, out, err = self._run(["export", "K1", "--format", *fmt.split()])
