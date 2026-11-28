@@ -5,7 +5,7 @@ verdict the walk returned. That matters for the rows the walk got wrong in both 
 row refused although it is on the question is labelled ``on``, and one admitted although it is
 off it is labelled ``off``, so the fixture carries the truth rather than a copy of the code.
 
-What the replay re-derives is the question-side term (:func:`litcli.commands.search.overlap`);
+What the replay re-derives is the question-side term (:func:`litcli.ranking.overlap`);
 the cluster and citer terms are frozen at whatever makes the recorded evidence (so ``coupling``
 and ``citers`` are residual, not the raw counts), because reproducing them would need the
 collection as it stood at every hop. So this pins "does the question still admit and refuse
@@ -29,8 +29,8 @@ from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from litcli import project
-from litcli.commands.search import overlap
 from litcli.models import AcademicItem
+from litcli.ranking import overlap
 
 FIXTURES = Path(__file__).parent / "fixtures" / "ranking"
 #: How far the question-side arithmetic may drift before the labels need re-reading.

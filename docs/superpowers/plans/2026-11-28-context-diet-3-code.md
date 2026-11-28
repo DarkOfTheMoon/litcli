@@ -205,7 +205,7 @@ suite green, coverage not lower.
 
 - [ ] **Step 3: Verify**
 
-`python3 -m unittest tests.test_ranking_snapshot tests.test_search tests.test_scoring tests.test_cli_surface -v`
+`python3 -m unittest tests.test_ranking_snapshot tests.test_relevance tests.test_errors tests.test_scoring tests.test_cli_surface -v`
 → PASS with the snapshot unchanged (it is the guard that the move changed no behaviour).
 
 - [ ] **Step 4: Commit** — `git commit -m "refactor: move ranking into the domain layer"`

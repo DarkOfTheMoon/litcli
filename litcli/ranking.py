@@ -1,11 +1,11 @@
-"""How well a record answers a question: the tokens, the word-equivalence rules and the two
+"""How well a record answers a question: the tokens, the word-equivalence rules and the three
 scores the walk and the search order by.
 
 The question is read as *parts* (``X for Y`` has both halves), and an answer has to carry
-enough of them — a strong half cannot buy a missing one. Two scores come out of that reading:
-:func:`coverage` for the share of the question a record carries at all, and :func:`overlap`
-for the weakest part it had to carry. :func:`relevance` is the search's own ordering, where a
-title hit outweighs an abstract hit, and :func:`matches` enforces the caller's filters locally.
+enough of them — a strong half cannot buy a missing one. Three scores come out of that reading:
+:func:`coverage` for the share of the question a record carries at all, :func:`overlap` for the
+weakest part it had to carry, and :func:`relevance` for the search's own ordering, where a title
+hit outweighs an abstract hit; :func:`matches` enforces the caller's filters locally.
 
 Nothing here draws on the collection or does I/O: every function is a pure read of the item, the
 question or the filters, so the same arguments always give the same verdict.
@@ -34,6 +34,7 @@ def _phrased(text: str) -> str:
     for pattern, acronym in _PHRASES:
         text = pattern.sub(acronym, text)
     return text
+
 
 #: Words that stand in nearly every title, so matching one says nothing about the topic. Left
 #: in, they hand any record a share of every question that happens to use them.

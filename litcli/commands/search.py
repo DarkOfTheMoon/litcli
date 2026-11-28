@@ -12,25 +12,25 @@ from ..debug import notice
 from ..errors import LitcliError
 from ..models import AcademicItem
 from ..provenance import stamp
-from ..ranking import (  # noqa: F401 -- the ranking domain, re-exported for old callers
-    _LEG_JOINERS,
-    _PHRASES,
-    _STOPWORDS,
-    _SUFFIXES,
-    _SYNONYMS,
-    _SYNONYMS_OF,
-    _TOKEN_RE,
-    LEG_SHARE,
-    _leg_coverage,
-    _phrased,
-    _required,
-    _same,
-    _stem,
-    _tokens,
-    coverage,
-    legs,
+from ..ranking import (  # the ranking domain, re-exported for old callers
+    _LEG_JOINERS,  # noqa: F401
+    _PHRASES,  # noqa: F401
+    _STOPWORDS,  # noqa: F401
+    _SUFFIXES,  # noqa: F401
+    _SYNONYMS,  # noqa: F401
+    _SYNONYMS_OF,  # noqa: F401
+    _TOKEN_RE,  # noqa: F401
+    LEG_SHARE,  # noqa: F401
+    _leg_coverage,  # noqa: F401
+    _phrased,  # noqa: F401
+    _required,  # noqa: F401
+    _same,  # noqa: F401
+    _stem,  # noqa: F401
+    _tokens,  # noqa: F401
+    coverage,  # noqa: F401
+    legs,  # noqa: F401
     matches,
-    overlap,
+    overlap,  # noqa: F401
     relevance,
 )
 from .render import print_items

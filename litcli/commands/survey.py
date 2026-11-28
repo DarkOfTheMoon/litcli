@@ -38,9 +38,9 @@ from ..errors import BadInput, BotWall, LitcliError, Unavailable
 from ..models import AcademicItem
 from ..pdf import download as download_bytes
 from ..provenance import stamp
+from ..ranking import overlap, relevance
 from ..transport import HttpError
 from .keys import graph_sources
-from .search import overlap, relevance
 
 #: Candidates the opening search may supply when the user named no seeds.
 OPENING_SEEDS = 3
