@@ -12,9 +12,8 @@ from ... import cache, effort, expansion, project, scoring, survey_events
 from ...admission import decide, rank
 from ...errors import LitcliError
 from ...provenance import stamp
-from .copy import _download_kept, _write_meta
-from .deps import Deps, _again_later, _askable
-from .project import STOP_NAME, _frontier, _landed, _row_item
+from .project import STOP_NAME
+from .walk import Deps, _again_later, _askable, _download_kept, _frontier, _landed, _row_item, _write_meta
 
 #: Candidates the opening search may supply when the user named no seeds.
 OPENING_SEEDS = 3

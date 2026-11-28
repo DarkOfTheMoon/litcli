@@ -52,7 +52,7 @@ class DownloadTest(SurveyRunBase):
             attachments=["https://arxiv.org/pdf/1602.03837"])
         self.deps.browser_fetch = lambda url: (b"%PDF-1.4\narxiv\n"
                                                if "arxiv" in url else raising(BotWall("gate"))())
-        patcher = mock.patch.object(survey.copy, "download_bytes", raising(BotWall("403")))
+        patcher = mock.patch.object(survey.walk, "download_bytes", raising(BotWall("403")))
         patcher.start()
         self.addCleanup(patcher.stop)
         survey.run_loop(self.project, self.deps)
@@ -95,7 +95,7 @@ class DownloadTest(SurveyRunBase):
                                          "url": f"https://link.aps.org/pdf/{doi}"}
         asked = []
         self.deps.browser_fetch = lambda url: asked.append(url) or b"%PDF-1.4\n%live\n"
-        patcher = mock.patch.object(survey.copy, "download_bytes", raising(BotWall("403")))
+        patcher = mock.patch.object(survey.walk, "download_bytes", raising(BotWall("403")))
         patcher.start()
         self.addCleanup(patcher.stop)
         survey.run_loop(self.project, self.deps)
@@ -108,7 +108,7 @@ class DownloadTest(SurveyRunBase):
                                          "format": "pdf", "url": f"https://e.test/{doi}.pdf"}
         asked = []
         self.deps.browser_fetch = lambda url: asked.append(url) or b"%PDF-1.4\n%live\n"
-        patcher = mock.patch.object(survey.copy, "download_bytes",
+        patcher = mock.patch.object(survey.walk, "download_bytes",
                                     lambda url: b"%PDF-1.4\n%plain\n")
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -139,7 +139,7 @@ class DownloadTest(SurveyRunBase):
         self.assertEqual(rec["download"], "unavailable")
 
     def test_a_download_that_raises_anything_still_lands_its_row(self):
-        with mock.patch.object(survey.copy, "_download",
+        with mock.patch.object(survey.walk, "_download",
                                raising(TimeoutError("Timeout 30000ms exceeded"))), \
                 contextlib.redirect_stderr(io.StringIO()), \
                 contextlib.redirect_stdout(io.StringIO()):

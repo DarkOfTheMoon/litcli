@@ -22,7 +22,7 @@ class DepsFromConfigTest(unittest.TestCase):
         class Discovery:
             name = "openalex"
 
-        with mock.patch.object(survey.deps, "get_all_backends", lambda c, corpora=False: backends):
+        with mock.patch.object(survey.walk, "get_all_backends", lambda c, corpora=False: backends):
             return survey.deps_from_config(cfg, mock.Mock(root=Path("/tmp")))
 
     def test_an_enabled_browser_is_the_survey_session(self):
@@ -30,7 +30,7 @@ class DepsFromConfigTest(unittest.TestCase):
         # publisher subscription: with `[browser] enabled` a survey has to carry one even when
         # no publisher is configured at all.
         session = FakeLiveSession()
-        with mock.patch.object(survey.deps, "session_from_config", lambda cfg: session):
+        with mock.patch.object(survey.walk, "session_from_config", lambda cfg: session):
             deps = self.build({"browser": {"enabled": True}}, {"openalex": mock.Mock()})
         self.assertIsNotNone(deps.browser_fetch)
         self.assertTrue(deps.session_alive())  # and starting it is the first check's job
@@ -46,7 +46,7 @@ class DepsFromConfigTest(unittest.TestCase):
                 raise broker.BrokerUnavailable("the browser broker did not come up")
 
         session = Broken()
-        with mock.patch.object(survey.deps, "session_from_config", lambda cfg: session):
+        with mock.patch.object(survey.walk, "session_from_config", lambda cfg: session):
             deps = self.build({"browser": {"enabled": True}}, {"openalex": mock.Mock()})
             self.assertFalse(deps.session_alive())  # inside the patch: the clause is read now
 
@@ -62,7 +62,7 @@ class DepsFromConfigTest(unittest.TestCase):
             return made
 
         with mock.patch("litcli.commands.keys.optional_backend", optional), \
-                mock.patch.object(survey.deps, "session_from_config", lambda cfg: None):
+                mock.patch.object(survey.walk, "session_from_config", lambda cfg: None):
             graph = {}
             for label in ("openalex", "crossref"):
                 graph[label] = mock.Mock()
@@ -80,7 +80,7 @@ class DepsFromConfigTest(unittest.TestCase):
             capabilities = frozenset({"read", "refs"})
 
         with mock.patch("litcli.commands.keys.optional_backend", lambda name, cfg: None), \
-                mock.patch.object(survey.deps, "session_from_config", lambda cfg: None):
+                mock.patch.object(survey.walk, "session_from_config", lambda cfg: None):
             deps = self.build({}, {"openalex": FakeDiscovery(), "semanticscholar": Broken()})
         self.assertEqual([b.name for b in deps.sources()], ["openalex"])
 
@@ -97,7 +97,7 @@ class DepsFromConfigTest(unittest.TestCase):
         cross = mock.Mock()
         cross.name = "crossref"
         with mock.patch("litcli.commands.keys.optional_backend", optional), \
-                mock.patch.object(survey.deps, "session_from_config", lambda cfg: None):
+                mock.patch.object(survey.walk, "session_from_config", lambda cfg: None):
             deps = self.build({}, {"crossref": cross})
         self.assertIs(deps.backend, oa)
 
@@ -112,7 +112,7 @@ class DepsFromConfigTest(unittest.TestCase):
             return made
 
         with mock.patch("litcli.commands.keys.optional_backend", optional), \
-                mock.patch.object(survey.deps, "session_from_config", lambda cfg: None):
+                mock.patch.object(survey.walk, "session_from_config", lambda cfg: None):
             only = mock.Mock()
             only.name = "crossref"
             deps = self.build({}, {"crossref": only})
@@ -121,7 +121,7 @@ class DepsFromConfigTest(unittest.TestCase):
 
     def test_no_graph_source_at_all_is_an_error_that_names_them(self):
         with mock.patch("litcli.commands.keys.optional_backend", lambda name, cfg: None), \
-                mock.patch.object(survey.deps, "session_from_config", lambda cfg: None), \
+                mock.patch.object(survey.walk, "session_from_config", lambda cfg: None), \
                 self.assertRaises(BadInput) as caught:
             self.build({}, {})
         self.assertIn("semanticscholar", str(caught.exception))
@@ -132,7 +132,7 @@ class DepsFromConfigTest(unittest.TestCase):
         # leaves one it merely attached to alone — which is what keeps a signed-in browser
         # the user opened up by hand.
         session = FakeLiveSession()
-        with mock.patch.object(survey.deps, "session_from_config", lambda cfg: session):
+        with mock.patch.object(survey.walk, "session_from_config", lambda cfg: session):
             deps = self.build({"browser": {"enabled": True}}, {"openalex": mock.Mock()})
         deps.session_alive()
         deps.close()
@@ -143,7 +143,7 @@ class DepsFromConfigTest(unittest.TestCase):
         # running in another process keeps its lease, and a lone run still leaves nothing
         # behind (the broker exits on its own once the lease is let go).
         session = FakeLiveSession()
-        with mock.patch.object(survey.deps, "session_from_config", lambda cfg: session):
+        with mock.patch.object(survey.walk, "session_from_config", lambda cfg: session):
             deps = self.build({"browser": {"enabled": True}}, {"openalex": mock.Mock()})
         deps.close()
         self.assertIs(session.forced, False)
@@ -156,7 +156,7 @@ class DepsFromConfigTest(unittest.TestCase):
                 raise broker.ProfileBusy("the browser profile is in use by a visible browser")
 
         session = Busy()
-        with mock.patch.object(survey.deps, "session_from_config", lambda cfg: session), \
+        with mock.patch.object(survey.walk, "session_from_config", lambda cfg: session), \
                 contextlib.redirect_stderr(io.StringIO()) as err:
             deps = self.build({"browser": {"enabled": True}}, {"openalex": mock.Mock()})
             for _ in range(3):
@@ -175,7 +175,7 @@ class DepsFromConfigTest(unittest.TestCase):
         shared = FakeLiveSession()
         publisher = object.__new__(Publisher)
         publisher.session = shared
-        with mock.patch.object(survey.deps, "session_from_config",
+        with mock.patch.object(survey.walk, "session_from_config",
                                mock.Mock(side_effect=AssertionError("built a second one"))):
             deps = self.build({"browser": {"enabled": True}},
                               {"openalex": mock.Mock(), "wiley": publisher})
@@ -197,7 +197,7 @@ class DepsFromConfigTest(unittest.TestCase):
         shared = FakeLiveSession()
         publisher = object.__new__(Publisher)
         publisher.session = shared
-        with mock.patch.object(survey.deps, "session_from_config",
+        with mock.patch.object(survey.walk, "session_from_config",
                                mock.Mock(side_effect=AssertionError("built a second one"))):
             deps = self.build({"browser": {"enabled": True}},
                               {"openalex": mock.Mock(), "wiley": publisher})

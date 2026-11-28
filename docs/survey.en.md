@@ -4,7 +4,7 @@
 
 `survey` turns one question into a project that can run for days: it walks the citation graph hop by hop,
 writes the full texts and metadata it collects to disk, and leaves every step resumable and auditable. The
-command entry is the `litcli/commands/survey/` package (`cmd`/`loop`/`copy`/`deps`/`project`/
+command entry is the `litcli/commands/survey/` package (`cmd`/`loop`/`walk`/`project`/
 `report`), project state `litcli/project.py`, admission
 `litcli/admission.py`, scoring `litcli/scoring.py`, effort levels `litcli/effort.py`, and the event format
 `litcli/survey_events.py`.

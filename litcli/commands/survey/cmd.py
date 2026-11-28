@@ -19,9 +19,9 @@ from ...models import AcademicItem
 from ...provenance import stamp
 from ...ranking import overlap, relevance
 from ..keys import graph_sources
-from .deps import deps_from_config
 from .loop import run_loop
 from .project import LOCK_NAME, STOP_NAME, _load_or_report, _project_dir, settle_legacy_floor
+from .walk import deps_from_config
 
 #: Candidates the opening search may supply when the user named no seeds.
 OPENING_SEEDS = 3
