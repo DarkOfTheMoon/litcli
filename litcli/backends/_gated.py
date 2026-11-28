@@ -61,6 +61,8 @@ _DOI_RE = re.compile(r"^10\.\d{4,9}/[^\s?#]+$")
 _DOI_FIND_RE = re.compile(r"10\.\d{4,9}/[^\s?#]+")
 #: Characters a DOI picks up from running text / a URL tail but does not own.
 _DOI_TAIL = ".,;:)]}/"
+#: The site prefix a documented-forms string names: the ``acm`` in ``", acm:<DOI> "``.
+_FORMS_TAG_RE = re.compile(r",\s*([^,\s:]+):")
 
 #: Every marker of an open-access item: the licence wording, or the site's own badge class
 #: (IEEE/IOP stamp ``open-access`` on the *document's* badge only; their nav says "Open
@@ -190,13 +192,19 @@ def doi_from(key: str, *, prefix_re: re.Pattern | None = None) -> str:
     return _clean_doi(found.group(0)) if found else ""
 
 
-def normalize_key(key: str, *, tag: str, url_re: re.Pattern, forms: str,
+def normalize_key(key: str, *, tag: str = "", url_re: re.Pattern, forms: str,
                   embedded_doi_re: re.Pattern | None = None) -> str:
     """Classify a key and return ``doi:<DOI>`` or ``url:<item URL>``.
+
+    ``tag`` names the site in the message and defaults to the prefix ``forms`` documents
+    (``", acm:<DOI>"`` -> ``acm``).
 
     A pasted URL may embed the DOI (``/doi/<DOI>``) — the DOI is then the better key — or
     percent-encode it, which the DOI shapes do not match; a failing key is retried decoded.
     """
+    if not tag:
+        found = _FORMS_TAG_RE.search(forms or "")
+        tag = found.group(1) if found else ""
     k = (key or "").strip()
     if k.lower().startswith("url:"):  # an already-normalized key keeps its kind
         k = k[len("url:"):].strip()
@@ -331,7 +339,7 @@ class GatedBackend(EntitledBackend):
         return self.matches_url(url)
 
     def normalize_key(self, key: str) -> str:
-        return normalize_key(key, tag=self.KEY_PREFIX, url_re=self.URL_RE, forms=self.KEY_FORMS,
+        return normalize_key(key, url_re=self.URL_RE, forms=self.KEY_FORMS,
                              embedded_doi_re=self.EMBEDDED_DOI_RE)
 
     def item_id(self, url: str) -> str:

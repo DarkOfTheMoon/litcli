@@ -23,13 +23,14 @@ from .debug import log, mask, set_enabled, set_verbose
 from .errors import LitcliError
 from .transport import set_proxy
 
-#: Top-level commands that take only ``(cfg, args)``; the graph edges and the two subcommand
-#: families need their subcommand name as well and are dispatched separately.
+#: Commands that take only ``(cfg, args)`` and are called directly; the graph edges and the
+#: three subcommand families need a name from ``args`` as well and carry a table below.
 _TOP_LEVEL_COMMANDS = {
     "search": search.cmd_search,
     "export": export.cmd_export,
     "completions": diagnostics.cmd_completions,
     "backends": diagnostics.cmd_backends,
+    "fetch": fetch.cmd_fetch,
 }
 
 _SURVEY_COMMANDS = {
@@ -50,6 +51,27 @@ _DATA_COMMANDS = {
     "set": data_cmd.cmd_data_set, "del": data_cmd.cmd_data_del,
     "attach": data_cmd.cmd_data_attach,
     "tree": data_cmd.cmd_data_tree, "members": data_cmd.cmd_data_members,
+}
+
+
+def _edge_handler(method: str):
+    """Bind one graph edge to :func:`cmd_edge`; the axis table stays in ``commands.keys``."""
+    def run(cfg, args) -> int:
+        return graph.cmd_edge(cfg, args, graph.EDGE_METHODS[method])
+    return run
+
+
+#: The graph edges, each bound to ``cmd_edge`` with its method; the command name is the key.
+_EDGE_COMMANDS = {edge: _edge_handler(edge) for edge in graph.EDGE_METHODS}
+
+#: One entry per command: ``(subcommand table, the ``args`` attribute naming its key)``. A ``None``
+#: table means "call directly" through ``_TOP_LEVEL_COMMANDS``; an unknown ``args.cmd`` has no entry.
+_DISPATCH: dict[str, tuple[dict | None, str | None]] = {
+    **{cmd: (None, None) for cmd in _TOP_LEVEL_COMMANDS},
+    "survey": (_SURVEY_COMMANDS, "survey_cmd"),
+    "browser": (_BROWSER_COMMANDS, "browser_cmd"),
+    "data": (_DATA_COMMANDS, "data_cmd"),
+    **dict.fromkeys(graph.EDGE_METHODS, (_EDGE_COMMANDS, "cmd")),
 }
 
 
@@ -152,20 +174,14 @@ def main(argv=None) -> int:
     try:
         cfg = load_config()
         _apply_proxy(cfg)
-        if args.cmd in _TOP_LEVEL_COMMANDS:
+        entry = _DISPATCH.get(args.cmd)
+        if entry is None:
+            print(f"[error] unknown command {args.cmd}", file=sys.stderr)
+            return 2
+        table, attr = entry
+        if table is None:
             return _TOP_LEVEL_COMMANDS[args.cmd](cfg, args)
-        if args.cmd in graph.EDGE_METHODS:
-            return graph.cmd_edge(cfg, args, graph.EDGE_METHODS[args.cmd])
-        if args.cmd == "survey":
-            return _SURVEY_COMMANDS[args.survey_cmd](cfg, args)
-        if args.cmd == "browser":
-            return _BROWSER_COMMANDS[args.browser_cmd](cfg, args)
-        if args.cmd == "data":
-            return _DATA_COMMANDS[args.data_cmd](cfg, args)
-        if args.cmd == "fetch":
-            return fetch.cmd_fetch(cfg, args)
-        print(f"[error] unknown command {args.cmd}", file=sys.stderr)
-        return 2
+        return table[getattr(args, attr)](cfg, args)
     except LitcliError as e:
         # Every expected failure carries a kind and an exit code; the kind only drives the
         # label here, the policy that led to the raise lives in the caller. Diagnostics go to
