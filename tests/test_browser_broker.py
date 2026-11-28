@@ -243,8 +243,7 @@ class BrokerTest(unittest.TestCase):
                 self._launch(backend=backend, idle_minutes=0) as (_b, port), \
                 mock.patch.object(bb, "cdp_ready",
                                   side_effect=lambda port, timeout=0.5: port == 41_002), \
-                mock.patch.object(bb, "_HOLD_SETTLE", 0.05), \
-                mock.patch.object(bb.sys, "stderr", io.StringIO()):
+                mock.patch.object(bb, "_HOLD_SETTLE", 0.05):
             self.assertEqual(_line(port, {"cmd": "status"})["cdp_port"], 41_002)
             self.assertEqual(bb.read_session()["cdp_port"], 41_002)
 

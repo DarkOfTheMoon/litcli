@@ -493,7 +493,6 @@ class FetchFulltextTest(unittest.TestCase):
         checks of the test it replaces.
         """
         import contextlib
-        from types import SimpleNamespace
 
         import litcli.cli as cli
         from litcli.errors import Unavailable
@@ -576,13 +575,13 @@ class FetchFulltextTest(unittest.TestCase):
                             "litcli.commands.fetch.get_all_backends",
                             return_value=publishers))
                     rc = cli.main(["fetch", target, "--lines", "0"])
-                result = SimpleNamespace(rc=rc, err=self.err.getvalue()[said:],
-                                         files=os.listdir(self.dir),
-                                         tail_only=resolve.call_args.kwargs.get("tail_only"),
-                                         downloads=download.call_count)
+                # A check argument naming a result key is looked up; anything else is literal.
+                result = {"rc": rc, "err": self.err.getvalue()[said:],
+                          "files": os.listdir(self.dir),
+                          "tail_only": resolve.call_args.kwargs.get("tail_only"),
+                          "downloads": download.call_count}
                 for name, args in checks:
-                    getattr(self, name)(*[getattr(result, arg)
-                                          if isinstance(arg, str) and hasattr(result, arg)
+                    getattr(self, name)(*[result.get(arg, arg) if isinstance(arg, str)
                                           else arg for arg in args])
 
     def test_an_empty_tail_after_a_failed_download_gives_the_link_and_exits_1(self):
