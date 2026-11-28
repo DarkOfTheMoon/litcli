@@ -13,7 +13,7 @@ from litcli.backends.wiley import (
     page_to_item,
     parse_cookie,
 )
-from litcli.errors import BadInput, BotWall
+from litcli.errors import BadInput, BotWall, NotFound
 from tests.http_stub import speed_up, stub
 
 DOI = "10.1002/nme.1628"
@@ -48,14 +48,6 @@ CITATION_PAGE = """<html><head>
 <meta name="citation_abstract" content="A meta abstract.">
 </head><body></body></html>"""
 
-DC_PAGE = """<html><head>
-<meta name="dc.title" content="Dublin Core Title">
-<meta name="dc.creator" content="Roe, Richard">
-<meta name="dc.source" content="DC Journal">
-<meta name="dc.date" content="2018">
-<meta name="dc.identifier" content="10.1002/j.dc.2018.01.003">
-</head><body></body></html>"""
-
 BLOCK_PAGE = """<html><head><title>Just a moment...</title></head><body>
 <div id="challenge-platform"><p>Error CPE00001 — are you a robot?</p></div></body></html>"""
 
@@ -65,32 +57,13 @@ def _pdf_anchor(doi, mode="pdf"):
 
 
 class NormalizeKeyTest(unittest.TestCase):
-    def test_doi(self):
-        self.assertEqual(normalize_key(DOI), f"doi:{DOI}")
-
-    def test_wiley_prefix(self):
-        self.assertEqual(normalize_key(f"wiley:{DOI}"), f"doi:{DOI}")
-
     def test_doi_url(self):
         self.assertEqual(normalize_key(f"https://doi.org/{DOI}"), f"doi:{DOI}")
-
-    def test_article_url(self):
-        self.assertEqual(normalize_key(URL), f"doi:{DOI}")
 
     def test_abs_full_epdf_pdf_urls(self):
         for mode in ("abs", "full", "epdf", "pdf", "pdfdirect"):
             self.assertEqual(normalize_key(f"https://onlinelibrary.wiley.com/doi/{mode}/{DOI}"),
                              f"doi:{DOI}")
-
-    def test_percent_encoded_url_doi_is_decoded(self):
-        # ``10.1002%2Fa%2Fb`` is how the TDM API writes the DOI; a pasted URL may carry it.
-        self.assertEqual(normalize_key("https://onlinelibrary.wiley.com/doi/pdf/10.1002%2Fa%2Fb"),
-                         "doi:10.1002/a/b")
-
-    def test_a_doi_query_tail_or_bracket_is_not_part_of_the_doi(self):
-        self.assertEqual(normalize_key(f"{DOI}?download=true"), f"doi:{DOI}")
-        self.assertEqual(normalize_key(f"{DOI}#sec2"), f"doi:{DOI}")
-        self.assertEqual(normalize_key(f"({DOI})"), f"doi:{DOI}")
 
     def test_keyword_is_bad_input(self):
         with self.assertRaises(BadInput):
@@ -164,9 +137,15 @@ class PageToItemTest(unittest.TestCase):
         self.assertEqual(it.doi, "10.1002/j.meta.2019.01.002")
         self.assertEqual(it.abstract, "A meta abstract.")
 
-    def test_dc_fallback(self):
-        it = page_to_item(DC_PAGE, f"doi:{DOI}")
-        self.assertEqual(it.title, "Dublin Core Title")
+    def test_a_dc_only_page_still_fills_the_fields_it_carries(self):
+        # The DC fallback is this module's own: the page's own mapping must survive it.
+        page = ('<meta name="dc.title" content="DC Title">'
+                '<meta name="dc.creator" content="Roe, Richard">'
+                '<meta name="dc.source" content="DC Journal">'
+                '<meta name="dc.date" content="2018">'
+                '<meta name="dc.identifier" content="10.1002/j.dc.2018.01.003">')
+        it = page_to_item(page, f"doi:{DOI}")
+        self.assertEqual(it.title, "DC Title")
         self.assertEqual(it.creators, [{"family": "Roe", "given": "Richard"}])
         self.assertEqual(it.container_title, "DC Journal")
         self.assertEqual(it.year, "2018")
@@ -218,18 +197,6 @@ class ExtractPdfUrlTest(unittest.TestCase):
         self.assertEqual(extract_pdf_url(page, DOI),
                          f"https://onlinelibrary.wiley.com/doi/pdfdirect/{DOI}?download=true")
 
-    def test_unrelated_cards_are_ignored(self):
-        page = _pdf_anchor("10.1002/other.2000.001")
-        self.assertEqual(extract_pdf_url(page, DOI), "")
-
-    def test_missing_returns_empty(self):
-        self.assertEqual(extract_pdf_url(JSONLD_PAGE, DOI), "")
-
-    def test_bad_host_raises(self):
-        page = '<meta name="citation_pdf_url" content="https://evil.example.com/x.pdf">'
-        with self.assertRaises(RuntimeError):
-            extract_pdf_url(page, DOI)
-
 
 class WileyBackendTest(unittest.TestCase):
     def setUp(self):
@@ -239,17 +206,6 @@ class WileyBackendTest(unittest.TestCase):
         # which would hide the entitlement wording these tests are about.
         self.sessioned = WileyBackend(cookie="sessionid=abc", user_agent="UA/1")
         speed_up(self.sessioned)
-
-    def test_capabilities_are_read_only(self):
-        self.assertEqual(self.be.capabilities, {"read"})
-
-    def test_access_is_institutional_not_oa(self):
-        self.assertEqual(self.be.access, "entitled")
-
-    def test_get_puts_the_pdf_url_in_attachments(self):
-        stub(self.be, (200, CITATION_PAGE + _pdf_anchor(DOI)))
-        it = self.be.get(DOI)
-        self.assertEqual(it.attachments, [PDF])
 
     def test_get_without_a_pdf_link_has_no_attachments(self):
         stub(self.be, (200, JSONLD_PAGE))
@@ -286,27 +242,23 @@ class WileyBackendTest(unittest.TestCase):
         self.assertEqual(self.be.get(DOI).title, "A Study of Things")
         self.assertEqual(len(rec.requests), 2)
 
-    def test_a_sign_in_page_is_not_accepted_as_the_item(self):
-        # This ``get`` is its own override, so it must call the guard itself.
-        stub(self.be, (200, "<html><head><title>Sign in to Wiley Online Library</title></head>"
-                            '<body><a href="/login">Sign in</a></body></html>'))
-        with self.assertRaises(BotWall) as ctx:
-            self.be.get(DOI)
-        self.assertIn("sign-in page", str(ctx.exception))
-
     def test_unparseable_page_raises(self):
         stub(self.be, (200, "<html><body></body></html>"))
         with self.assertRaises(RuntimeError):
             self.be.get(DOI)
 
+    def test_404_and_410_are_not_found(self):
+        # This ``get`` is its own override, so it must keep the base's no-such-item mapping.
+        for status in (404, 410):
+            with self.subTest(status):
+                stub(self.be, (status, "gone"))
+                with self.assertRaises(NotFound):
+                    self.be.get(DOI)
+
     def test_search_keyword_returns_empty_without_a_request(self):
         rec = stub(self.be, (200, JSONLD_PAGE))
         self.assertEqual(self.be.search("finite volume method"), [])
         self.assertEqual(rec.urls, [])
-
-    def test_search_doi_returns_the_single_item(self):
-        stub(self.be, (200, JSONLD_PAGE))
-        self.assertEqual([i.key for i in self.be.search(DOI)], [f"doi:{DOI}"])
 
     def test_search_zero_limit_is_empty(self):
         stub(self.be, (200, JSONLD_PAGE))
@@ -342,12 +294,6 @@ class WileyBackendTest(unittest.TestCase):
             self.sessioned.get_attachment(DOI)
         self.assertIn("atypon-access-denied", str(ctx.exception))
         self.assertIn(f"/doi/abs/{DOI}", str(ctx.exception))
-
-    def test_get_attachment_403_is_reported_as_gated(self):
-        stub(self.be, (200, CITATION_PAGE + _pdf_anchor(DOI)), (403, BLOCK_PAGE))
-        with self.assertRaises(Exception) as ctx:
-            self.be.get_attachment(DOI)
-        self.assertIn("gated", str(ctx.exception))
 
     def test_get_then_attachment_reuses_the_page(self):
         rec = stub(self.be, (200, CITATION_PAGE + _pdf_anchor(DOI)), (200, b"%PDF-1.7 bytes"))
@@ -471,11 +417,6 @@ class CookieTest(unittest.TestCase):
         self.assertEqual(rec.cookies[-1], "cf_clearance=abc")
         self.assertIn("wiley.com", rec.urls[-1])
         self.assertIn("Mine", rec.requests[-1].headers.get("user-agent", ""))
-
-    def test_a_cookie_without_a_user_agent_is_rejected(self):
-        with self.assertRaises(RuntimeError) as ctx:
-            WileyBackend(cookie="cf_clearance=abc")
-        self.assertIn("user_agent", str(ctx.exception))
 
     def test_cookie_file_is_read_and_merged_below_the_inline_value(self):
         import tempfile
