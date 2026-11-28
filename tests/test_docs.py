@@ -3,7 +3,9 @@
 Two entry docs are two places to forget: a backend added to one, a command renamed in the other.
 These tests pin the inventories and the language switch; prose is free to differ.
 """
+import glob
 import os
+import pathlib
 import re
 import sys
 import unittest
@@ -32,6 +34,61 @@ def _commands(text):
 def _backends(text, registry):
     names = {n for group in _BACKEND_RE.findall(text) for n in group.split("\\|")}
     return {n for n in names if n in registry}
+
+
+def _headings(text, marks):
+    """How many lines open with exactly ``marks`` followed by a space."""
+    return sum(1 for line in text.splitlines() if line.startswith(marks + " "))
+
+
+_LINK_RE = re.compile(r"\]\(([^)]+)\)")
+
+#: Chinese-only files by design: the always-loaded entry doc and the changelog.
+_SINGLE_LANGUAGE = {"AGENTS.md", "CHANGELOG.md"}
+
+
+def _doc_links(path):
+    """Relative ``*.md`` link targets in ``path``, skipping external URLs and fragments."""
+    text = path.read_text(encoding="utf-8")
+    for target in _LINK_RE.findall(text):
+        target = target.split("#", 1)[0]
+        if not target or target.startswith(("http://", "https://", "mailto:")):
+            continue
+        if target.endswith(".md"):
+            yield target
+
+
+def _twin(path):
+    if path.name.endswith(".en.md"):
+        return path.with_name(path.name[: -len(".en.md")] + ".md")
+    return path.with_name(path.name[: -len(".md")] + ".en.md")
+
+
+class DocTreeParityTest(unittest.TestCase):
+    def test_both_readmes_have_the_same_number_of_headings_at_each_level(self):
+        a = pathlib.Path("README.md").read_text(encoding="utf-8")
+        b = pathlib.Path("README.en.md").read_text(encoding="utf-8")
+        for level in ("#", "##", "###"):
+            with self.subTest(level=level):
+                self.assertEqual(_headings(a, level), _headings(b, level))
+
+    def test_every_doc_link_has_an_english_twin(self):
+        docs = ["README.md", "README.en.md", *sorted(glob.glob("docs/**/*.md", recursive=True))]
+        for md in docs:
+            source = pathlib.Path(md)
+            # Design history under docs/superpowers/ is Chinese-only in both directions.
+            if source.parts[:2] == ("docs", "superpowers"):
+                continue
+            for target in _doc_links(source):
+                with self.subTest(file=md, link=target):
+                    resolved = (source.parent / target).resolve()
+                    if resolved.name in _SINGLE_LANGUAGE:
+                        continue
+                    relative = resolved.relative_to(pathlib.Path(ROOT).resolve())
+                    if relative.parts[:2] == ("docs", "superpowers"):
+                        continue
+                    self.assertTrue(resolved.exists(), target)
+                    self.assertTrue(_twin(resolved).exists(), target)
 
 
 class ReadmeParityTest(unittest.TestCase):

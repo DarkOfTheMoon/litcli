@@ -135,15 +135,15 @@ class Backend(ABC):
         raise NotSupportedError("get_attachment", self)
 
     def related(self, key: str, limit: int = 5, sort_cited: bool = False) -> list[AcademicItem]:
-        """Return works semantically related to ``key`` (citation-graph neighbors; openalex only)."""
+        """Return works semantically related to ``key`` (citation-graph neighbors; declared ``related``)."""
         raise NotSupportedError("related", self)
 
     def references(self, key: str, limit: int = 5, sort_cited: bool = True) -> list[AcademicItem]:
-        """Return the works ``key`` cites (backward bibliography, ranked by citation count; openalex only)."""
+        """Return the works ``key`` cites (backward bibliography, ranked by citation count; declared ``refs``)."""
         raise NotSupportedError("references", self)
 
     def citing(self, key: str, limit: int = 5, sort_cited: bool = True) -> list[AcademicItem]:
-        """Return the works that cite ``key`` (forward, ranked by citation count; openalex only)."""
+        """Return the works that cite ``key`` (forward, ranked by citation count; declared ``citing``)."""
         raise NotSupportedError("citing", self)
 
     def add(self, item: AcademicItem) -> str:
