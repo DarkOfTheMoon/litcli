@@ -5,10 +5,10 @@ The question is read as *parts* (``X for Y`` has both halves), and an answer has
 enough of them — a strong half cannot buy a missing one. Two scores come out of that reading:
 :func:`coverage` for the share of the question a record carries at all, and :func:`overlap`
 for the weakest part it had to carry. :func:`relevance` is the search's own ordering, where a
-title hit outweighs an abstract hit.
+title hit outweighs an abstract hit, and :func:`matches` enforces the caller's filters locally.
 
-Nothing here draws on the collection or does I/O: every function is a pure read of the item and
-the question, so the same pair always scores the same.
+Nothing here draws on the collection or does I/O: every function is a pure read of the item, the
+question or the filters, so the same arguments always give the same verdict.
 """
 from __future__ import annotations
 

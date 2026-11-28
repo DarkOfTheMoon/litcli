@@ -1,6 +1,7 @@
 """``search``: one backend or all of them, with aggregation and post-filters."""
 from __future__ import annotations
 
+import re  # noqa: F401 -- kept importable, as it was before the ranking move
 import sys
 import threading
 import time

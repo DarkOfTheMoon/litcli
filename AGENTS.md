@@ -7,8 +7,8 @@ litcli 是本机学术库与多来源检索的统一入口：把一条文献在�
 
 ## 分层
 
-- **领域层** `litcli/models.py`、`citation.py`、`pdf.py`、`metadata.py`：`AcademicItem` 归一化模型与
-  CSL/BibTeX 互转、引文渲染、PDF 抽文本、离线元数据启发式；纯函数优先。
+- **领域层** `litcli/models.py`、`citation.py`、`pdf.py`、`metadata.py`、`ranking.py`：`AcademicItem` 归一化模型与
+  CSL/BibTeX 互转、引文渲染、PDF 抽文本、离线元数据启发式、问题相关性打分；纯函数优先。
 - **聚合层** `litcli/aggregate.py`：跨源去重/合并/排序，身份键 DOI > ISBN > 归一标题 + 首作者（纯函数）。
 - **传输层** `litcli/transport.py`：`[network].proxy`、`client()`、cookie `Session`、`HttpError`。
 - **后端层** `litcli/backends/`：`base.Backend` + `capabilities`（`read`/`write`/`attachment`）、
