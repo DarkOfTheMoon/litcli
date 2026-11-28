@@ -151,6 +151,10 @@ class MarkerTest(unittest.TestCase):
         # the marker, and a bare anchor without the wording (a related card's) is not.
         self.assertTrue(self.is_open_access(OA_PAGE))
 
+    def test_the_marker_wording_alone_marks_it(self):
+        # The wording is its own marker: the table's ``page(oa=True)`` always carries a class too.
+        self.assertTrue(self.is_open_access("<p>This is an Open Access article.</p>"))
+
     def test_a_paywalled_page_is_not(self):
         self.assertFalse(self.is_open_access(CITATION_PAGE))
 
