@@ -298,6 +298,7 @@ class RenderTreeTest(unittest.TestCase):
                  {"key": "B", "name": "beta", "parent": "A"}]
         self.assertEqual(render_tree(cycle), "")
         self.assertEqual(render_tree([]), "")
+        self.assertEqual(render_tree([{"key": "X", "name": "", "parent": ""}]), "")  # an unnamed node
         # A node listed twice must not be walked twice (the ``seen`` guard).
         twice = [{"key": "A", "name": "alpha", "parent": ""},
                  {"key": "B", "name": "beta", "parent": "A"}] * 2
