@@ -69,7 +69,7 @@ _FORMS_TAG_RE = re.compile(r",\s*([^,\s:]+):")
 #: Access" on every page but carries no such class). The bare ``creative-commons__description``
 #: *class* is not enough on its own: related-item cards on the same page carry that class too,
 #: so the block must also say what it is. A parameterised set keeps the marker in one place.
-OA_MARKERS = (
+OA_MARKERS = ("is an open access article",
               r"creative-commons__description[^>]*>\s*this (?:is|article)",
               "distributed under the terms of the creative commons",
               r"""class=["'][^"']*\bopen-access""")
