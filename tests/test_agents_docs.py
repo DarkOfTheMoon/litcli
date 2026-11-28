@@ -30,8 +30,11 @@ GATES = docs_index.GATES
 CLASS_GATES = {"scihub": "ddos-guard", "doab": "anubis", "zlibrary": "browser"}
 #: Both languages of a doc carry the same two pinned lines; a lost line must fail in either.
 LANGS = (("zh", ".md"), ("en", ".en.md"))
-#: An index row links the backend name to its doc; the name and the link are what must match.
-_INDEX_ROW_RE = re.compile(r"^\| \[`([a-z][a-z0-9_-]*)`\]\(([a-z0-9_.-]+)\) \|")
+#: An index row links the backend name to its doc, then repeats the doc's Gate and Key and the
+#: class's capabilities; every one of those cells is pinned below.
+_INDEX_ROW_RE = re.compile(r"^\| \[`([a-z0-9_-]+)`\]\(([a-z0-9_.-]+)\) \|")
+#: Index languages, paired with the doc suffix whose pinned lines the same row must repeat.
+INDEXES = (("README.md", ".md"), ("README.en.md", ".en.md"))
 
 
 def _pinned(path):
@@ -42,10 +45,17 @@ def _pinned(path):
     return lines[0].removeprefix("Gate: ").strip(), lines[1].removeprefix("Key: ").strip()
 
 
+def _header_line(lines, header, path):
+    """The index of ``header``; a missing header is an assertion, not a ``ValueError``."""
+    if header not in lines:
+        raise AssertionError(f"{path}: missing the {header!r} header")
+    return lines.index(header)
+
+
 def _agents_rows():
     """The five cells of every data row under the AGENTS.md backend header, in file order."""
     lines = AGENTS.read_text(encoding="utf-8").splitlines()
-    start = lines.index(AGENTS_HEADER)
+    start = _header_line(lines, AGENTS_HEADER, AGENTS)
     rows = []
     for line in lines[start + 2 :]:
         if not line.startswith("|"):
@@ -55,15 +65,22 @@ def _agents_rows():
 
 
 def _index_rows(index):
-    """``(name, link target)`` per row under the index's table header; ``None`` if malformed."""
-    lines = (DOCS / index).read_text(encoding="utf-8").splitlines()
-    start = lines.index(INDEX_HEADER)
+    """``(name, target, gate, key, capability)`` per index row; ``None`` if malformed."""
+    path = DOCS / index
+    lines = path.read_text(encoding="utf-8").splitlines()
+    start = _header_line(lines, INDEX_HEADER, path)
     rows = []
     for line in lines[start + 2 :]:
         if not line.startswith("|"):
             break
         match = _INDEX_ROW_RE.match(line)
-        rows.append(match.groups() if match else None)
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        # Malformed means a row that cannot be checked cell by cell: the name/link cell does not
+        # parse, the Key is not a code span, or the Capability cell is empty.
+        if not match or len(cells) != 4 or not (cells[2].startswith("`") and cells[2].endswith("`")) or not cells[3]:
+            rows.append(None)
+            continue
+        rows.append((*match.groups(), cells[1], cells[2].strip("`"), cells[3]))
     return rows
 
 
@@ -99,16 +116,22 @@ class DocSetTest(unittest.TestCase):
                     self.assertEqual(key, cls.KEY_FORMS)
 
     def test_a_non_gated_gate_matches_its_mechanism(self):
+        # The invariant runs both ways: a ``browser`` gate needs a browser mechanism (the
+        # Playwright base, or the hand-rolled broker zlibrary names in CLASS_GATES), and nothing
+        # else non-gated carries a gate. Neither side is read back from the docs.
         from litcli.backends._gated import GatedBackend
         from litcli.backends.playwright import PlaywrightBackend
 
         for name, cls in config._registry().items():
             if issubclass(cls, GatedBackend):
                 continue
-            expected = "browser" if issubclass(cls, PlaywrightBackend) else CLASS_GATES.get(name, "none")
+            browser = issubclass(cls, PlaywrightBackend) or CLASS_GATES.get(name) == "browser"
+            expected = "browser" if browser else CLASS_GATES.get(name, "none")
             for lang, suffix in LANGS:
                 with self.subTest(backend=name, lang=lang):
-                    self.assertEqual(_pinned(DOCS / f"{name}{suffix}")[0], expected)
+                    gate = _pinned(DOCS / f"{name}{suffix}")[0]
+                    self.assertEqual(gate, expected)
+                    self.assertEqual(gate == "browser", browser)
 
     def test_both_languages_pin_the_same_lines(self):
         for name in config._registry():
@@ -122,20 +145,41 @@ class DocSetTest(unittest.TestCase):
                     self.assertTrue(_pinned(DOCS / f"{name}{suffix}")[1])
 
     def test_backend_modules_have_a_real_docstring(self):
+        # A one-liner does not say what the backend reads; two sentences over three lines do.
+        # (The shortest module docstring measures 239 chars / 5 sentences / 4 lines.)
         for name in config._registry():
             with self.subTest(backend=name):
                 cls = config._registry()[name]
-                doc = importlib.import_module(cls.__module__).__doc__ or ""
-                self.assertGreaterEqual(len(doc.strip().splitlines()), 3)
+                doc = (importlib.import_module(cls.__module__).__doc__ or "").strip()
+                self.assertGreaterEqual(len(doc), 120)
+                self.assertGreaterEqual(len(doc.splitlines()), 3)
+                self.assertGreaterEqual(sum(doc.count(mark) for mark in ".!?"), 2)
 
     def test_the_index_has_one_row_per_backend(self):
-        for index, suffix in (("README.md", ".md"), ("README.en.md", ".en.md")):
+        for index, suffix in INDEXES:
             with self.subTest(index=index):
                 expected = [(name, name + suffix) for name in config._registry()]
-                self.assertEqual(_index_rows(index), expected)
+                self.assertEqual([row[:2] if row else None for row in _index_rows(index)], expected)
+
+    def test_every_index_row_matches_its_doc_and_class(self):
+        # The row's Gate and Key are copies of the doc's pinned lines for the same language, and
+        # its Capability cell is the class's own capability set. A drift in any of the three cells
+        # must name itself.
+        for index, suffix in INDEXES:
+            rows = {row[0]: row for row in _index_rows(index) if row}
+            for name, cls in config._registry().items():
+                with self.subTest(index=index, backend=name):
+                    _, _, gate, key, capability = rows[name]
+                    doc_gate, doc_key = _pinned(DOCS / f"{name}{suffix}")
+                    self.assertEqual(gate, doc_gate)
+                    self.assertEqual(key, doc_key)
+                    self.assertEqual(
+                        sorted(c for c in capability.split(",") if c),
+                        sorted(cls.capabilities.fget(cls)),
+                    )
 
     def test_the_index_has_no_placeholder_left(self):
-        for index in ("README.md", "README.en.md"):
+        for index, _ in INDEXES:
             with self.subTest(index=index):
                 self.assertNotIn("`—`", (DOCS / index).read_text(encoding="utf-8"))
 

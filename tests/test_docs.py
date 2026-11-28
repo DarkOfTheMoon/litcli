@@ -41,10 +41,25 @@ def _commands(text):
     return set(_COMMAND_RE.findall(text))
 
 
+def _fenced(lines):
+    """Per line: True while inside a ``` fence, the fence markers themselves included."""
+    flags = []
+    inside = False
+    for line in lines:
+        if line.lstrip().startswith("```"):
+            flags.append(True)
+            inside = not inside
+        else:
+            flags.append(inside)
+    return flags
+
+
 def _table_backend_names(text):
     """Names in the first column of the backend table, in file order (duplicates kept)."""
     lines = text.splitlines()
-    start = next((i for i, line in enumerate(lines) if _TABLE_HEADER_RE.match(line)), None)
+    fenced = _fenced(lines)
+    # A header shown inside a fence is an example, not the live table.
+    start = next((i for i, line in enumerate(lines) if not fenced[i] and _TABLE_HEADER_RE.match(line)), None)
     if start is None:
         return []
     names = []
@@ -58,15 +73,14 @@ def _table_backend_names(text):
     return names
 
 
-def _table_backends(text, registry):
-    """The set form; ``registry`` is kept for the call sites."""
+def _table_backends(text):
     return set(_table_backend_names(text))
 
 
 def _backends(text, registry):
     names = {n for group in _BACKEND_RE.findall(text) for n in group.split("\\|")}
     names = {_BACKEND_ALIASES.get(n, n) for n in names}
-    return {n for n in names if n in registry} | _table_backends(text, registry)
+    return {n for n in names if n in registry} | _table_backends(text)
 
 
 def _headings(text, marks):
@@ -133,21 +147,31 @@ class BackendTableParseTest(unittest.TestCase):
             "`ieee` in prose\n\n| Command | Note |\n|---|---|\n| `ieee` | elsewhere |\n\n"
             "| Backend | Capability | Entitlement |\n|---|---|---|\n| `arxiv` | read | free |\n"
         )
-        self.assertEqual(_table_backends(text, config._registry()), {"arxiv"})
+        self.assertEqual(_table_backends(text), {"arxiv"})
 
     def test_the_chinese_header_and_the_alias_are_understood(self):
         text = "| 后端 | 能力 | 授权 |\n|---|---|---|\n| `zotero`（注册表键 `zotero_local`） | 读 | 本机库 |\n"
-        self.assertEqual(_table_backends(text, config._registry()), {"zotero_local"})
+        self.assertEqual(_table_backends(text), {"zotero_local"})
 
     def test_a_look_alike_header_above_the_table_is_skipped(self):
         text = (
             "| Backend | Note |\n|---|---|\n| `ieee` | a compatibility table |\n\n"
             "| Backend | Capability | Entitlement |\n|---|---|---|\n| `arxiv` | read | free |\n"
         )
-        self.assertEqual(_table_backends(text, config._registry()), {"arxiv"})
+        self.assertEqual(_table_backends(text), {"arxiv"})
+
+    def test_a_header_inside_a_fence_is_skipped(self):
+        # A fenced sample shows the same header; the live table is the one outside the fence.
+        text = (
+            "```\n| Backend | Capability |\n|---|---|\n| `ieee` | a sample |\n```\n\n"
+            "| Backend | Capability | Entitlement |\n|---|---|---|\n| `arxiv` | read | free |\n"
+        )
+        self.assertEqual(_table_backends(text), {"arxiv"})
 
     def test_a_missing_table_parses_as_empty(self):
-        self.assertEqual(_table_backends("only `ieee` prose", config._registry()), set())
+        # The stray `|` table must not stand in for the backend inventory.
+        text = "only `ieee` prose\n\n| Command | Note |\n|---|---|\n| `ieee` | elsewhere |\n"
+        self.assertEqual(_table_backends(text), set())
 
     def test_duplicate_rows_are_kept_by_the_name_list(self):
         text = (
