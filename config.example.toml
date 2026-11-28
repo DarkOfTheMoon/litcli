@@ -92,6 +92,7 @@ type = "aip"
 
 [backends.acm]
 type = "acm"
+# cookie = "…"
 # cookie_file = "~/.config/litcli/acm-cookies.txt"
 # user_agent = "…"
 

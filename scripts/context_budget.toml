@@ -1,8 +1,10 @@
 source = 6000
 test = 8000
+doc = 1500
 docs = ["AGENTS.md", "README.md", "README.en.md", "skills/litcli/SKILL.md",
         "config.example.toml", "docs/backends/*.md", "docs/survey.md", "docs/survey.en.md",
-        "docs/browser-session.md", "docs/browser-session.en.md"]
+        "docs/browser-session.md", "docs/browser-session.en.md",
+        "docs/contributing.md", "docs/contributing.en.md"]
 [exceptions]
 "litcli/backends/_gated.py" = 8000
 "tests/test_gated_sites.py" = 10000
@@ -11,9 +13,14 @@ docs = ["AGENTS.md", "README.md", "README.en.md", "skills/litcli/SKILL.md",
 # now 17 881 B -> 6 551 tok, so 18 000 B is ~6 595 tok).
 "README.md" = 6600
 "README.en.md" = 5200
-"docs/backends/README.md" = 1500
-"docs/backends/README.en.md" = 1500
 "AGENTS.md" = 3000
+# The spec caps only docs/backends/* at 1 500; these subsystem and process docs predate that cap.
+"docs/survey.md" = 2000
+"docs/survey.en.md" = 2000
+"docs/browser-session.md" = 2000
+"docs/browser-session.en.md" = 2000
+"docs/contributing.md" = 4000
+"docs/contributing.en.md" = 4000
 # Part 3 splits these eight below the 6 000 / 8 000 caps; when it lands, delete these entries
 # so the real caps apply again. Pinned at the 2026-11-28 count until then.
 "litcli/browser.py" = 6707

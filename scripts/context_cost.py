@@ -47,6 +47,8 @@ def violations(root: Path, budget: dict) -> list[str]:
             limit = exceptions[rel]
         elif rel.startswith("tests/"):
             limit = budget["test"]
+        elif rel.startswith("docs/"):
+            limit = budget["doc"]
         else:
             limit = budget["source"]
         count = measure(path)

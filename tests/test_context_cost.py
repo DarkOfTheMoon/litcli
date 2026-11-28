@@ -25,6 +25,19 @@ class ViolationsTest(unittest.TestCase):
         self.assertEqual(len(out), 1)
         self.assertIn("big.py", out[0])
 
+    def test_docs_use_the_doc_limit_not_the_source_limit(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root / "docs").mkdir()
+            (root / "docs" / "big.md").write_text("word " * 200)
+            out = cc.violations(
+                root,
+                {"source": 9000, "test": 9000, "doc": 50, "docs": ["docs/*.md"], "exceptions": {}},
+            )
+        self.assertEqual(len(out), 1)
+        self.assertTrue(out[0].startswith("docs/big.md: "))
+        self.assertIn("> 50", out[0])
+
     def test_exception_raises_that_files_limit(self):
         with tempfile.TemporaryDirectory() as d:
             p = pathlib.Path(d) / "tests" / "x.py"

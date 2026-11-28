@@ -61,22 +61,42 @@ description: 用 litcli 与用户的学术资料互操作——检索、读取�
 
 机制、闸形态、会话与失效特征、键形状见 [docs/backends/README.md](docs/backends/README.md)（一份一个后端）。
 
-- `zotero`（注册名 `zotero_local`）：本机 Zotero 条目 key，唯一的写后端；写前先 `litcli backends authorize zotero` 一次。
+- `zotero_local`：本机条目 key，唯一的写后端；写前先 `litcli backends authorize zotero` 一次。
 - `arxiv`：`arxiv/<id>`（存 key 去掉版本后缀）；按 IP 限速，配 `[backends.arxiv].mailto` 可降概率。
-- `crossref` / `openalex` / `semanticscholar` / `opencitations`：DOI、OpenAlex W-id 或 S2 paperId；crossref 只答 `refs`，opencitations 只答 `refs`/`citing`。
-- `openlibrary` / `uspto`：OL id / 专利号；uspto 需 `[backends.uspto].api_key`。
-- `cnki` / `douban`：Playwright 浏览器；CNKI 须可见并人工过滑块，豆瓣默认无头、仅风控时才可见。都只取公开题录/书目，图书以 ISBN 为身份键。
-- `doaj` / `europepmc` / `doab` / `zenodo`：免 key 的开放语料，`fetch` 的合法 OA 链也会用它们。
-- `scihub` / `zlibrary`：公开副本（非 OA 授权）；`--scihub` 兜底论文，`fetch --book` 找书。
-- `sciencedirect` / `wiley` / `springer` / `cambridge` / `aip` / `acm` / `aps` / `iop` / `tandf` / `aiaa` / `ieee`：订阅出版社，`fetch` 按 DOI 前缀自动试，命中标 `entitled`；要机构会话时用 `[browser]` 或成对的 `cookie`+`user_agent`，未授权时链继续往下。
+- `crossref`：DOI；只答 `refs`。
+- `openalex`：DOI 或裸 W-id；图谱三轴全答，免 key 日额度按出口 IP（配 `[backends.openalex].api_key`）。
+- `openlibrary`：OL id，仅书目。
+- `uspto`：专利号，需 `[backends.uspto].api_key`。
+- `cnki`：检索词或结果 URL；可见浏览器，人工过滑块与登录。
+- `douban`：subject id；默认无头，图书以 ISBN 为身份键。
+- `scihub`：DOI；公开副本，`--scihub` 才介入。
+- `zlibrary`：book hash；公开副本，`fetch --book` 用，匿名有配额。
+- `doaj`：DOI；开放期刊论文。
+- `europepmc`：DOI / PMC / PMID；生物医学题录与 OA JATS 全文。
+- `doab`：handle；开放图书。
+- `zenodo`：记录 id 或 `10.5281/zenodo.<id>`；开放数据集/软件/预印本文件。
+- `semanticscholar`：DOI 或 paperId；语义邻居兜底。
+- `opencitations`：DOI；只答 `refs`/`citing`，无题录。
+- `sciencedirect`：DOI / PII / 文章 URL；机构订阅副本，需 cookie+UA 或 `[browser]`。
+- `wiley`：DOI / 文章 URL；同上，另可配 `tdm_token`。
+- `springer`：DOI / 文章 URL；无 Cloudflare，付费 PDF 才要会话。
+- `cambridge`：DOI / 条目 URL；CC-OA 匿名可下，其余要会话。
+- `aip`：DOI / 文章 URL；Cloudflare 挑战，几乎必须会话。
+- `acm`：DOI / 文章 URL；Cloudflare 挑战，需会话。
+- `aps`：DOI / 文章 URL；同上。
+- `iop`：DOI / 文章 URL；同上。
+- `tandf`：DOI / 文章 URL；同上。
+- `aiaa`：DOI / 文章 URL；同上。
+- `ieee`：DOI / 文章 URL；WAF 挑战，需会话。
 
 ## 课题调查（survey）
 
-一个课题是一个可 grep、可 diff 的目录（`project.toml` / `seen.jsonl` / `trace.jsonl` / `corpus/`）；档位、停止条件、种子与拒绝理由的机制见 [docs/survey.md](docs/survey.md)。
+一个课题是一个可 grep、可 diff 的目录（`project.toml` / `seen.jsonl` / `trace.jsonl` / `corpus/`）；停止条件、种子与拒绝理由的机制见 [docs/survey.md](docs/survey.md)。
 
+- 档位决定走多宽：`--effort low|medium|high|max`（默认 medium）；对应前沿/跳 4/8/16/24、准入/跳 2/5/8/12、邻居/条 10/20/30/50、连续无准入 2/3/4/6 跳即停、最长 6/20/50/120 跳。
 - `new` 建项目；`run` 沿引文图谱逐跳收网，中断后同一条命令续跑；`status` / `stop` 看状态与收尾。
 - 停止是正常收尾（`saturated` / `budget` / `max_hops` / `stopped` / `interrupted`），一个项目同时只允许一个 `run`。
-- `run` 退出码：`0` 至少落下一份副本、`1` 一份都没落下、`2` 出错或已在跑、`130`/`143` 第二下中止。
+- `run` 退出码：`0` 至少落下一份副本、`1` 一份都没落下、`2` 出错或已在跑、`130`/`143` 第二下中止；`--format md` 被打断也照常输出已经走过的那几跳。
 
 ## 环境事实
 

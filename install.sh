@@ -64,6 +64,24 @@ skill_body() {
        { print }' "${SKILL_SRC}" | sed '/./,$!d'  # 去掉 frontmatter 留下的前导空行
 }
 
+# 单文件形态(codex/cursor/gemini)没有随附的 docs 目录:把三处指针改指中立副本的绝对路径,
+# 否则相对的 `docs/...` 会落到 agent 的配置目录里。
+skill_body_single() {
+  skill_body | sed \
+    -e "s#\[docs/backends/README\.md\](docs/backends/README\.md)#${SKILL_DIR}/docs/backends/README.md#" \
+    -e "s#\[docs/survey\.md\](docs/survey\.md)#${SKILL_DIR}/docs/survey.md#" \
+    -e "s#\[docs/browser-session\.md\](docs/browser-session\.md)#${SKILL_DIR}/docs/browser-session.md#"
+}
+
+# 技能正文链接的 docs 树随技能一起放置,让相对链接在落点可解析(两种语言的索引与三份子系统文档)。
+copy_skill_docs() {
+  local dest="$1"
+  mkdir -p "${dest}/docs/backends"
+  cp -f "${HERE}"/docs/backends/*.md "${dest}/docs/backends/"
+  cp -f "${HERE}"/docs/survey.md "${HERE}"/docs/survey.en.md \
+        "${HERE}"/docs/browser-session.md "${HERE}"/docs/browser-session.en.md "${dest}/docs/"
+}
+
 # 目标名 -> 安装动作。每种 agent 的落点和格式都不同,所以逐个写而不是套模板。
 install_skill() {
   local target="$1"
@@ -75,11 +93,12 @@ install_skill() {
       fi
       mkdir -p "${HOME}/.claude/skills/litcli"
       cp -f "${SKILL_SRC}" "${HOME}/.claude/skills/litcli/SKILL.md"
-      echo "[litcli] 技能 → ~/.claude/skills/litcli/SKILL.md"
+      copy_skill_docs "${HOME}/.claude/skills/litcli"
+      echo "[litcli] 技能 → ~/.claude/skills/litcli/SKILL.md(附 docs/)"
       ;;
     codex)
       mkdir -p "${HOME}/.codex/prompts"
-      skill_body > "${HOME}/.codex/prompts/litcli.md"
+      skill_body_single > "${HOME}/.codex/prompts/litcli.md"
       echo "[litcli] 技能 → ~/.codex/prompts/litcli.md"
       ;;
     cursor)
@@ -90,7 +109,7 @@ install_skill() {
         echo 'globs:'
         echo 'alwaysApply: false'
         echo '---'
-        skill_body
+        skill_body_single
       } > "${HOME}/.cursor/rules/litcli.mdc"
       echo "[litcli] 技能 → ~/.cursor/rules/litcli.mdc"
       ;;
@@ -102,7 +121,7 @@ install_skill() {
           '$0 == s { skip = 1 } !skip { print } $0 == e { skip = 0 }' "${file}" > "${file}.tmp"
         mv "${file}.tmp" "${file}"
       fi
-      { printf '%s\n' "${MARK_START}"; skill_body; printf '%s\n' "${MARK_END}"; } >> "${file}"
+      { printf '%s\n' "${MARK_START}"; skill_body_single; printf '%s\n' "${MARK_END}"; } >> "${file}"
       echo "[litcli] 技能 → ${file}(标记块,重跑会替换)"
       ;;
     *)
@@ -130,7 +149,8 @@ run_skill_install() {
   fi
   mkdir -p "${SKILL_DIR}"
   cp -f "${SKILL_SRC}" "${SKILL_DIR}/SKILL.md"
-  echo "[litcli] 技能 → ${SKILL_DIR}/SKILL.md(中立副本,任何 agent 都可引用此路径)"
+  copy_skill_docs "${SKILL_DIR}"
+  echo "[litcli] 技能 → ${SKILL_DIR}/SKILL.md(中立副本,附 docs/,任何 agent 都可引用此路径)"
 
   local targets="${SKILL_TARGETS}"
   if [ -z "${targets}" ]; then

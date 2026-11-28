@@ -26,6 +26,24 @@ NO_GATE = ("none", "—")
 #: The only values a ``Gate:`` line may carry.
 GATES = frozenset({"cf", "waf", "anubis", "altcha", "ddos-guard", "browser", "none"})
 HEADER = ["| Backend | Gate | Key | Capability |", "|---|---|---|---|"]
+#: The cookie caveat sits above the table in the reader's language: the table itself cannot carry it.
+NOTES = {
+    "README.md": [
+        "清关 cookie 多是 HttpOnly，手抄 `Cookie:` 头会漏掉它们；从浏览器扩展或 `curl` 导出 Netscape "
+        "`cookies.txt` 指给 `cookie_file`（`#HttpOnly_` 行会被读）。",
+        "`cookie` 与 `user_agent` 须成对给：清关凭据绑定 UA 与出口 IP。",
+    ],
+    "README.en.md": [
+        "Clearance cookies are usually HttpOnly, so a hand-copied `Cookie:` header loses them; export a "
+        "Netscape `cookies.txt` and point `cookie_file` at it (`#HttpOnly_` lines are read).",
+        "`cookie` and `user_agent` must be set as a pair: clearance is bound to the UA and the egress IP.",
+    ],
+}
+
+
+def doc_link(name: str, backend: str) -> str:
+    """The per-backend doc in the index's own language."""
+    return f"{backend}.en.md" if name == "README.en.md" else f"{backend}.md"
 
 
 def _pinned(path: pathlib.Path) -> tuple[str, str] | None:
@@ -51,7 +69,7 @@ def facts(name: str) -> tuple[str, str]:
     return (_pinned(path) if path.is_file() else None) or NO_GATE
 
 
-def rows() -> list[str]:
+def rows(index: str = "README.md") -> list[str]:
     """One markdown table row per registry entry, in registry order, after the header pair."""
     out = list(HEADER)
     for name, cls in config._registry().items():
@@ -59,12 +77,12 @@ def rows() -> list[str]:
         # ``capabilities`` is a property and none of its getters reads ``self``, so read it off
         # the class instead of instantiating the backend.
         capability = ",".join(sorted(cls.capabilities.fget(None)))
-        out.append(f"| `{name}` | {gate} | `{key}` | {capability} |")
+        out.append(f"| [`{name}`]({doc_link(index, name)}) | {gate} | `{key}` | {capability} |")
     return out
 
 
 def render(name: str) -> str:
-    return "\n".join([HEADING, "", SIBLING[name], "", *rows(), ""])
+    return "\n".join([HEADING, "", SIBLING[name], "", *NOTES[name], "", *rows(name), ""])
 
 
 def main(argv=None) -> int:
