@@ -35,8 +35,9 @@ fetched inside it, and the credentials never leave it. Entry points `litcli/brow
 - A client takes a **lease** by keeping one `hello` control connection open: EOF is the release, which the
   kernel performs even when the client is SIGKILLed. The broker is a supervisor, not a proxy — data goes
   straight from the client to the CDP port, leaving `Session.page` / `Session.download` untouched.
-- One session serves one thing at a time: while another command holds it, `login` / `status` exit 2 and say
-  to wait for it to finish.
+- When your own Chrome is already running on the profile without a debugging port, `login` / `status` raise
+  `ProfileBusy` and exit **1**, telling you to close it or start it with `--remote-debugging-port=0`. Exit 2
+  is only for `login` having to replace a hidden browser another command holds and not getting it released.
 - On a protocol-version mismatch the broker is replaced only when no one holds a lease; otherwise it carries
   on with a warning.
 - With nobody using it for `[browser].idle_minutes` (default 10; `0` disables idle exit) the broker exits on

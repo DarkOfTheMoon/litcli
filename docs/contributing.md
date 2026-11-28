@@ -60,6 +60,17 @@ CLI 帮助用 `./bin/litcli --help`。
   AGENTS.md、`skills/`、`config.example.toml` 保持中文；`README.md`（中文）与 `README.en.md`（英文入口页）
   成对维护，两份都在才动。标识符统一英文；按载体区分语言，不混用。
 
+## 技能分发
+
+`skills/litcli/SKILL.md` 是面向学术库互操作的技能**唯一源**（纯 markdown、不绑定 agent）。`install.sh` 按
+探测到的 agent 各自格式分发（Claude 技能目录 / Codex prompt / Cursor `.mdc` / Gemini 上下文标记块），并始终
+留一份中立副本 `~/.local/share/litcli/skill/SKILL.md`。加分发目标时改 `install.sh` 的 `install_skill` 分支，
+别再往源路径里嵌 agent 名。
+
+## 实现约定
+
+- 新增落盘路径一律走 `litcli/paths.py`（`config_dir` / `safe_filename` / `target_path`），别在命令里手拼。
+
 ## 提交
 
 - **一次改动只留一条提交**：审查、修复、文档补齐都先做完，再一次性提交；发现要改就 `commit --amend` 后

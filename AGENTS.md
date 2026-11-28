@@ -13,7 +13,7 @@ litcli 是本机学术库与多来源检索的统一入口：把一条文献在�
 - **传输层** `litcli/transport.py`：`[network].proxy`、`client()`、cookie `Session`、`HttpError`。
 - **后端层** `litcli/backends/`：`base.Backend` + `capabilities`（`read`/`write`/`attachment`）、
   `GraphSource` 三轴；`http.py` 是网络基类，写操作只在本机 Zotero。见下表。
-- **路径层** `litcli/paths.py`：平台配置目录与安全落盘名。
+- **路径层** `litcli/paths.py`：平台配置目录与安全落盘名；新落盘路径一律走这里，别在命令里手拼。
 - **配置层** `litcli/config.py`：`config.toml` 读取、内置默认、`_registry()` 后端注册表。
 - **CLI 编排层** `litcli/cli.py` 入口 + `litcli/commands/` 分族命令（`search/graph/data/export/fetch/
   survey/diagnostics`）。
@@ -57,13 +57,14 @@ litcli 是本机学术库与多来源检索的统一入口：把一条文献在�
 
 - **survey** `litcli/commands/survey.py` + `project.py`/`admission.py`/`scoring.py`/`effort.py`：把一个课题做成
   可续跑的长跑项目，沿引文图谱逐跳收网，证据地板准入。见 [`docs/survey.md`](docs/survey.md)。
-- **browser** `litcli/browser.py` + `browser_broker.py` + `commands/browser.py`：订阅站的可见浏览器会话，每个
-  profile 一个监督进程、租约共享、按归属决定退出去向。见
+- **browser** `litcli/browser.py` + `browser_broker.py` + `commands/browser.py`：订阅站的浏览器会话（用户
+  profile 上恒为无头，只 `login` 开窗口），每个 profile 一个监督进程、租约共享、按归属决定退出去向。见
   [`docs/browser-session.md`](docs/browser-session.md)。
 
 ## 必守约定
 
-- `.py` 内文本英文（站点语言样例串除外）；文档中文，`README` 与 `docs/**` 英文副本成对。
+- `.py` 内文本英文（站点语言样例串除外）；文档中文，`README` 与 `docs/**`（`docs/superpowers/**` 除外）
+  英文副本成对。
 - 扇出读取默认静默，单源失败只在 `--verbose` 下逐条说；确定结果的命令失败一律明说。
 - 一次改动只留一条提交；`AcademicItem` 加字段同步检查 `to_csl`/`from_csl`/`merge_items`。
 - `skills/litcli/SKILL.md` 是技能唯一源，CLI 面与后端名由测试钉住，别只改一边。

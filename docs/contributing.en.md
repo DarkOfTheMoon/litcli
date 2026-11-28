@@ -72,6 +72,19 @@ CLI help is `./bin/litcli --help`.
   maintained as a pair, and neither moves without the other. Identifiers are always English; the language
   follows the carrier and is never mixed.
 
+## Skill distribution
+
+`skills/litcli/SKILL.md` is the **sole source** of the academic-library-interop skill (plain markdown, not
+bound to an agent). `install.sh` distributes it in each detected agent's own format (Claude skill directory /
+Codex prompt / Cursor `.mdc` / Gemini context marker block) and always leaves a neutral copy at
+`~/.local/share/litcli/skill/SKILL.md`. When adding a distribution target, edit `install.sh`'s `install_skill`
+branch; do not embed an agent name in the source path.
+
+## Implementation conventions
+
+- Every new output path goes through `litcli/paths.py` (`config_dir` / `safe_filename` / `target_path`); never
+  assemble one by hand in a command.
+
 ## Committing
 
 - **One commit per change**: review, fixes and doc completion all finish before the one commit; when something

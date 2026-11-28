@@ -26,7 +26,9 @@
   先停掉再起新的。
 - 客户端通过一条常开的 `hello` 控制连接拿**租约**：连接 EOF 即释放，客户端被 SIGKILL 时内核也会替它做。broker
   是监督者不是代理——数据走各自到 CDP 端口的直连，`Session.page` / `Session.download` 不受 broker 影响。
-- 同一会话同一时刻只给一件事用：别的命令占着时 `login` / `status` 退 2 并说等它用完。
+- 你自己的 Chrome 已在该 profile 上运行却没有调试口时，`login` / `status` 抛 `ProfileBusy` 并退 **1**，提示
+  关掉它，或用 `--remote-debugging-port=0` 启动。`login` 要替换一只正被别的命令持有的隐藏浏览器、且等不到
+  它释放时才退 2。
 - 协议版本不一致时，只有在没人持租约时才替换 broker；有人用就带告警继续。
 - 没人用满 `[browser].idle_minutes`（默认 10；写 `0` 不按空闲退）broker 自行退出。
 

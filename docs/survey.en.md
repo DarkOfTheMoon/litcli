@@ -10,7 +10,8 @@ command entry is `litcli/commands/survey.py`, project state `litcli/project.py`,
 
 ## A project on disk
 
-A project is `$XDG_DATA_HOME/litcli/projects/<first-six-words-slug>/` (`--root` points elsewhere):
+A project is `$XDG_DATA_HOME/litcli/projects/<first-six-words-slug>/` (on Windows,
+`%LOCALAPPDATA%\litcli\projects\`; `--root` points elsewhere):
 
 - `project.toml`: the question, seeds, year window, container, type weights, evidence floor `floor`, effort
   level, status.
@@ -63,17 +64,17 @@ charged. A hot question walks until the budget or saturation, a cold one stops i
 ## Stop reasons and exit codes
 
 Stop reasons: `saturated` (the normal ending), `budget`, `max_hops`, `stopped`, `interrupted`. A run exits 1
-when no full text was landed at all (a metadata sidecar alone still counts as landed); a second Ctrl-C /
-SIGTERM during the run exits 130 / 143 with status `stopped`, and the same command resumes. `status`'s
-`last_stop` carries the frontier count and best evidence it left, so "dried up" reads differently from "work
-still queued".
+when no real copy landed at all — a metadata sidecar alone does not count, because every admitted candidate
+writes one before its download is even tried; a second Ctrl-C / SIGTERM during the run exits 130 / 143 with
+status `stopped`, and the same command resumes. `status`'s `last_stop` carries the frontier count and best
+evidence it left, so "dried up" reads differently from "work still queued".
 
 ## Conventions
 
 - Pure functions first: `scoring` does no I/O and `admission` reads only the `evidence` passed in; network and
   disk go through the injected `Deps`.
-- Evidence is 0..1, not the score total; `floor` defaults to `0.2` and must stay strictly above 0. A legacy
-  project's `threshold` is a total on another scale — `status` reports `floor_legacy` for where the number
-  came from and never silently rescales it.
+- Evidence is 0..1, not the score total; `--floor` takes the closed range 0..1 (0 is accepted) and defaults to
+  `0.2`. A legacy project's `threshold` is a total on another scale — `status` reports `floor_legacy` for
+  where the number came from and never silently rescales it.
 - The full-text chain shares the legal order with `fetch`; `--scihub` and the publisher sessions take part as
   usual, and no restricted content is grabbed.

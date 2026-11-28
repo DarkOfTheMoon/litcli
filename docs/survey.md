@@ -8,7 +8,8 @@
 
 ## 项目在磁盘上
 
-一个项目是 `$XDG_DATA_HOME/litcli/projects/<课题前六词 slug>/`（`--root` 可另指）：
+一个项目是 `$XDG_DATA_HOME/litcli/projects/<课题前六词 slug>/`（Windows 为
+`%LOCALAPPDATA%\litcli\projects\`；`--root` 可另指）：
 
 - `project.toml`：课题、种子、年份窗口、刊名、类型权重、证据地板 `floor`、档位 `effort`、状态。
 - `seen.jsonl`：每个候选的判定（`admit` / 拒绝）与理由，只追加。
@@ -48,13 +49,13 @@
 
 ## 停因与退出码
 
-停因：`saturated`（正常收尾）、`budget`、`max_hops`、`stopped`、`interrupted`。收尾时一份正文都没落下
-（只剩元数据旁车也算）才退 1；被第二下 Ctrl-C / SIGTERM 中止退 130 / 143，状态落 `stopped`，同一条命令可
-续跑。`status` 的 `last_stop` 连它留下的前沿数与最好证据一起报，"干涸"与"有活没干完"能分开读。
+停因：`saturated`（正常收尾）、`budget`、`max_hops`、`stopped`、`interrupted`。收尾时一份真副本都没落下
+才退 1——元数据旁车不算，因为每个准入候选在尝试下载前就会写一份；被第二下 Ctrl-C / SIGTERM 中止退
+130 / 143，状态落 `stopped`，同一条命令可续跑。`status` 的 `last_stop` 连它留下的前沿数与最好证据一起报，"干涸"与"有活没干完"能分开读。
 
 ## 约定
 
 - 纯函数优先：`scoring` 不碰 I/O，`admission` 只读传入的 `evidence`；网络与落盘经 `Deps` 注入。
-- 证据是 0..1，不是总分；`floor` 默认 `0.2` 且必须严格大于 0。旧项目里的 `threshold` 是另一套刻度的总分，
+- 证据是 0..1，不是总分；`--floor` 取 0..1 闭区间（0 也接受），默认 `0.2`。旧项目里的 `threshold` 是另一套刻度的总分，
   `status` 标 `floor_legacy` 说明迁移来源，不静默改数。
 - 全文链与 `fetch` 共用合法顺序，`--scihub` / 出版社会话照常参与；不抓受限内容。
