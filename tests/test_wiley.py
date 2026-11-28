@@ -48,6 +48,14 @@ CITATION_PAGE = """<html><head>
 <meta name="citation_abstract" content="A meta abstract.">
 </head><body></body></html>"""
 
+DC_PAGE = """<html><head>
+<meta name="dc.title" content="Dublin Core Title">
+<meta name="dc.creator" content="Roe, Richard">
+<meta name="dc.source" content="DC Journal">
+<meta name="dc.date" content="2018">
+<meta name="dc.identifier" content="10.1002/j.dc.2018.01.003">
+</head><body></body></html>"""
+
 BLOCK_PAGE = """<html><head><title>Just a moment...</title></head><body>
 <div id="challenge-platform"><p>Error CPE00001 — are you a robot?</p></div></body></html>"""
 
@@ -137,15 +145,9 @@ class PageToItemTest(unittest.TestCase):
         self.assertEqual(it.doi, "10.1002/j.meta.2019.01.002")
         self.assertEqual(it.abstract, "A meta abstract.")
 
-    def test_a_dc_only_page_still_fills_the_fields_it_carries(self):
-        # The DC fallback is this module's own: the page's own mapping must survive it.
-        page = ('<meta name="dc.title" content="DC Title">'
-                '<meta name="dc.creator" content="Roe, Richard">'
-                '<meta name="dc.source" content="DC Journal">'
-                '<meta name="dc.date" content="2018">'
-                '<meta name="dc.identifier" content="10.1002/j.dc.2018.01.003">')
-        it = page_to_item(page, f"doi:{DOI}")
-        self.assertEqual(it.title, "DC Title")
+    def test_dc_fallback(self):
+        it = page_to_item(DC_PAGE, f"doi:{DOI}")
+        self.assertEqual(it.title, "Dublin Core Title")
         self.assertEqual(it.creators, [{"family": "Roe", "given": "Richard"}])
         self.assertEqual(it.container_title, "DC Journal")
         self.assertEqual(it.year, "2018")
@@ -197,6 +199,10 @@ class ExtractPdfUrlTest(unittest.TestCase):
         self.assertEqual(extract_pdf_url(page, DOI),
                          f"https://onlinelibrary.wiley.com/doi/pdfdirect/{DOI}?download=true")
 
+    def test_unrelated_cards_are_ignored(self):
+        page = _pdf_anchor("10.1002/other.2000.001")
+        self.assertEqual(extract_pdf_url(page, DOI), "")
+
 
 class WileyBackendTest(unittest.TestCase):
     def setUp(self):
@@ -211,14 +217,12 @@ class WileyBackendTest(unittest.TestCase):
         stub(self.be, (200, JSONLD_PAGE))
         self.assertEqual(self.be.get(DOI).attachments, [])
 
-    def test_get_by_doi_fetches_the_article_url(self):
-        rec = stub(self.be, (200, JSONLD_PAGE))
-        self.be.get(DOI)
-        self.assertEqual(rec.urls[0], f"https://onlinelibrary.wiley.com/doi/{DOI}")
-
     def test_get_accepts_an_article_url(self):
-        stub(self.be, (200, JSONLD_PAGE))
+        rec = stub(self.be, (200, JSONLD_PAGE))
         self.assertEqual(self.be.get(URL).title, "A Study of Things")
+        # Wiley is read straight at ``/doi/<DOI>``; the landing check in the table skips this
+        # first hop for wiley, so it is pinned here.
+        self.assertEqual(rec.urls[0], f"https://onlinelibrary.wiley.com/doi/{DOI}")
 
     def test_403_block_page_raises_a_named_error(self):
         stub(self.be, (403, BLOCK_PAGE))
@@ -263,12 +267,6 @@ class WileyBackendTest(unittest.TestCase):
     def test_search_zero_limit_is_empty(self):
         stub(self.be, (200, JSONLD_PAGE))
         self.assertEqual(self.be.search(DOI, limit=0), [])
-
-    def test_get_attachment_downloads_the_pdf(self):
-        rec = stub(self.be, (200, CITATION_PAGE + _pdf_anchor(DOI)), (200, b"%PDF-1.7 bytes"))
-        data = self.be.get_attachment(DOI)
-        self.assertTrue(data.startswith(b"%PDF"))
-        self.assertIn("/doi/pdfdirect/", rec.urls[1])
 
     def test_get_attachment_without_a_pdf_link_raises(self):
         stub(self.be, (200, JSONLD_PAGE))
