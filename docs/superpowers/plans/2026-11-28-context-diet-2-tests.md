@@ -50,8 +50,9 @@ the table is never behind the code it is supposed to pin.
 
 **Interfaces:**
 - Produces: `Site(name, module, backend, doi, page_url, pdf_url, gate, modern_url=None, dc_page=None)`;
-  `Site.page(..., dc=False)` also emits a `<meta name="citation_doi">`-only DC page;
-  `Site.refusal` — the site's own refusal phrase for `Paywalled` assertions.
+  `Site.page(..., dc=False)` also emits a DC page carrying only `dc.title` / `dc.identifier`;
+  `Site.refusal_no_session` / `Site.refusal_not_entitled` — the site's two refusal phrases for `Paywalled`
+  assertions; they must not swap.
 - The five new `SITES` entries use these values:
 
 | name | gate | doi |

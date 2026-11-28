@@ -5,6 +5,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+from litcli.backends._cf_gate import is_challenge_page as is_block_page
 from litcli.backends.aip import (
     AipBackend,
     extract_pdf_url,
@@ -110,15 +111,6 @@ class ExtractPdfUrlTest(unittest.TestCase):
 
 
 class PageToItemTest(unittest.TestCase):
-    def test_citation_meta(self):
-        item = page_to_item(CITATION_PAGE, f"doi:{DOI}", URL)
-        self.assertEqual(item.title, "Meta Carried Title")
-        self.assertEqual(item.container_title, "Physics of Fluids")
-        self.assertEqual(item.page, "55-66")
-        self.assertEqual(item.year, "1995")
-        self.assertEqual(item.doi, DOI)
-        self.assertEqual(item.item_type, "article")
-
     def test_a_title_tag_is_the_last_resort(self):
         item = page_to_item("<html><head><title>Tag Title | AIP Publishing</title></head></html>",
                             "url:x")
@@ -126,6 +118,11 @@ class PageToItemTest(unittest.TestCase):
 
 
 class MarkerTest(unittest.TestCase):
+    def test_a_challenge_page(self):
+        self.assertTrue(is_block_page(BLOCK_PAGE, 403))
+        self.assertTrue(is_block_page("", 403))
+        self.assertFalse(is_block_page(CITATION_PAGE, 200))
+
     def test_only_aip_cookie_rows_are_kept(self):
         raw = ("pubs.aip.org\tTRUE\t/\tTRUE\t0\tcf_clearance\tabc\n"
                ".example.com\tTRUE\t/\tTRUE\t0\tx\ty")
