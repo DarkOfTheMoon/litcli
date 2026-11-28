@@ -147,15 +147,16 @@ class DocSetTest(unittest.TestCase):
 
     def test_backend_modules_have_a_real_docstring(self):
         # A one-liner does not say what the backend reads; two sentences over three lines do.
-        # (The shortest module docstring measures 239 chars / 5 sentences / 4 lines.)
+        # (The shortest module docstring measures 239 chars / 4 sentences / 4 lines.)
         for name in config._registry():
             with self.subTest(backend=name):
                 cls = config._registry()[name]
                 doc = (importlib.import_module(cls.__module__).__doc__ or "").strip()
                 self.assertGreaterEqual(len(doc), 120)
                 self.assertGreaterEqual(len(doc.splitlines()), 3)
-                # ``e.g.``/``i.e.`` are not sentence ends; both lookbehinds are fixed length.
-                self.assertGreaterEqual(len(re.findall(r"(?<!e\.g)(?<!i\.e)[.!?](?:\s|$)", doc + ".")), 2)
+                # ``e.g.``/``i.e.`` are not sentence ends, in either case; both lookbehinds are
+                # fixed length.
+                self.assertGreaterEqual(len(re.findall(r"(?<![Ee]\.g)(?<![Ii]\.e)[.!?](?:\s|$)", doc + ".")), 2)
 
     def test_the_index_has_one_row_per_backend(self):
         for index, suffix in INDEXES:
