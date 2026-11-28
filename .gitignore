@@ -7,3 +7,8 @@ build/
 .tox/
 .pytest_cache/
 .ruff_cache/
+
+# coverage.py artefacts, including the per-seat .coverage.<name> files
+.coverage*
+coverage.xml
+htmlcov/
