@@ -296,7 +296,9 @@ class GatedBackend(EntitledBackend):
     PDF_URL_TEMPLATE = ""
     #: The item id in a landed URL, for correlating the PDF anchor with this item.
     ITEM_ID_RE: ClassVar[re.Pattern | None] = None
-    #: The documented key forms, spelled into the bad-key message.
+    #: The documented key forms, spelled into the bad-key message; the message's tag is the
+    #: ``", <prefix>:"`` form the string names (a subclass that overrides ``normalize_key``
+    #: outright, as ScienceDirect does, never reads it).
     KEY_FORMS = "a DOI or an article URL"
     #: The ``source``/prefix name (``acm:``, ``acm/``, ``doi:``).
     KEY_PREFIX = ""

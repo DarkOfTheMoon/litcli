@@ -475,6 +475,8 @@ class CookieTest(unittest.TestCase):
                            ("elsevier.com", "sess_ev")):
             with self.subTest(host):
                 self.assertEqual(got.get(name), "v")
+        # No host may bring an extra key along either.
+        self.assertEqual(set(got), {"sess_www", "sess_lh", "sess_bare", "sess_ev"})
         self.assertNotIn("OTHER", got)
 
     def test_blank_and_comments_are_skipped(self):
