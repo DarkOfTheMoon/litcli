@@ -141,8 +141,10 @@ Expected: PASS (3 tests).
 - [ ] **Step 5: Confirm the real tree against the budget and record what is red**
 
 Run: `python3 scripts/context_cost.py --check`
-Expected: exit 1; violations are exactly the seven known over-limit files plus the three oversized docs
-(`AGENTS.md`, `README.md`, `README.en.md`). Save the output to compare against at the end of this part.
+Expected: exit 1 with 12 violations — eight over-limit `.py` files (`browser.py`, `browser_broker.py`,
+`commands/fetch.py`, `commands/survey.py`, `test_browser.py`, `test_browser_broker.py`,
+`test_cli_helpers.py`, `test_survey_run.py`) plus `AGENTS.md`, `skills/litcli/SKILL.md`, `README.md`,
+`README.en.md`. Save the output to compare against at the end of this part.
 
 - [ ] **Step 6: Commit**
 
