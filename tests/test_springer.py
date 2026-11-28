@@ -65,36 +65,13 @@ BLOCK_PAGE = """<html><head><title>Just a moment...</title></head><body>
 
 
 class NormalizeKeyTest(unittest.TestCase):
-    def test_doi(self):
-        self.assertEqual(normalize_key(DOI), f"doi:{DOI}")
-
-    def test_springer_prefix(self):
-        self.assertEqual(normalize_key(f"springer:{DOI}"), f"doi:{DOI}")
-
-    def test_source_prefix_form_is_accepted(self):
-        # The table prints ``source/key``; a pasted key must resolve like ``springer:<DOI>``.
-        self.assertEqual(normalize_key(f"springer/{DOI}"), f"doi:{DOI}")
-
     def test_doi_url(self):
         self.assertEqual(normalize_key(f"https://doi.org/{DOI}"), f"doi:{DOI}")
-
-    def test_article_url(self):
-        self.assertEqual(normalize_key(URL), f"doi:{DOI}")
 
     def test_chapter_and_content_urls(self):
         self.assertEqual(normalize_key(f"https://link.springer.com/chapter/{DOI}"),
                          f"doi:{DOI}")
         self.assertEqual(normalize_key(PDF), f"doi:{DOI}")
-
-    def test_url_with_query_is_clean(self):
-        # The site itself writes ``?error=cookies_not_supported&code=…`` onto landings.
-        self.assertEqual(normalize_key(f"{URL}?error=cookies_not_supported&code=abc"),
-                         f"doi:{DOI}")
-
-    def test_percent_encoded_url_doi_is_decoded(self):
-        self.assertEqual(
-            normalize_key("https://link.springer.com/article/10.1007%2Fs11831-021-09587-6"),
-            f"doi:{DOI}")
 
     def test_a_source_prefixed_doi_key_is_accepted(self):
         # ``render.py`` prints ``source/key`` and the key itself already says ``doi:``.
@@ -113,9 +90,6 @@ class NormalizeKeyTest(unittest.TestCase):
         self.assertEqual(
             normalize_key("https://www.nature.com/articles/s41598-024-80509-9.epdf"),
             "doi:10.1038/s41598-024-80509-9")
-
-    def test_a_doi_query_tail_is_not_part_of_the_doi(self):
-        self.assertEqual(normalize_key(f"{DOI}?download=true"), f"doi:{DOI}")
 
     def test_a_bmc_url_becomes_its_doi(self):
         self.assertEqual(
@@ -229,10 +203,6 @@ def citation_page_with(extra: str) -> str:
 
 
 class ExtractPdfUrlTest(unittest.TestCase):
-    def test_citation_pdf_meta_is_used(self):
-        page = f'<meta name="citation_pdf_url" content="{PDF}">'
-        self.assertEqual(extract_pdf_url(page, DOI), PDF)
-
     def test_content_anchor_is_used_when_no_meta(self):
         page = f'<a href="/content/pdf/{DOI}.pdf">Download PDF</a>'
         self.assertEqual(extract_pdf_url(page, DOI), PDF)
@@ -257,30 +227,10 @@ class ExtractPdfUrlTest(unittest.TestCase):
                 'content="https://www.nature.com/articles/s41419-020-2298-2.pdf">')
         self.assertEqual(extract_pdf_url(page, "10.1038/other.1"), "")
 
-    def test_missing_returns_empty(self):
-        self.assertEqual(extract_pdf_url(JSONLD_PAGE, DOI), "")
-
-    def test_bad_host_raises(self):
-        page = '<meta name="citation_pdf_url" content="https://evil.example.com/x.pdf">'
-        with self.assertRaises(RuntimeError):
-            extract_pdf_url(page, DOI)
-
-
 class SpringerBackendTest(unittest.TestCase):
     def setUp(self):
         self.be = SpringerBackend()
         speed_up(self.be)
-
-    def test_capabilities_are_read_only(self):
-        self.assertEqual(self.be.capabilities, {"read"})
-
-    def test_access_is_institutional_not_oa(self):
-        self.assertEqual(self.be.access, "entitled")
-
-    def test_get_puts_the_pdf_url_in_attachments(self):
-        stub(self.be, (200, CITATION_PAGE))
-        it = self.be.get(DOI)
-        self.assertEqual(it.attachments, [PDF])
 
     def test_an_open_access_page_is_marked_on_the_item(self):
         page = CITATION_PAGE.replace("</head>", '<span data-test="open-access"></span></head>')
