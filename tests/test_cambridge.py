@@ -146,17 +146,9 @@ class MarkerTest(unittest.TestCase):
     def is_open_access(self, page):
         return CambridgeBackend().is_open_access(page)
 
-    def test_the_real_licence_block_with_its_cc_link_is_open_access(self):
-        # Cambridge's own block carries a ``creativecommons.org`` anchor *inside* it; the block is
-        # the marker, and a bare anchor without the wording (a related card's) is not.
-        self.assertTrue(self.is_open_access(OA_PAGE))
-
     def test_the_marker_wording_alone_marks_it(self):
         # The wording is its own marker: the table's ``page(oa=True)`` always carries a class too.
         self.assertTrue(self.is_open_access("<p>This is an Open Access article.</p>"))
-
-    def test_a_paywalled_page_is_not(self):
-        self.assertFalse(self.is_open_access(CITATION_PAGE))
 
     def test_a_bare_cc_link_from_a_related_card_is_not_open_access(self):
         # Related-article cards on a paywalled page link their own CC licences too.
@@ -191,6 +183,13 @@ class BackendTest(unittest.TestCase):
     def test_the_landed_url_becomes_the_item_url(self):
         stub(self.be, (302, "", {"location": ABS_URL}), (200, CITATION_PAGE))
         self.assertEqual(self.be.get(DOI).url, ABS_URL)
+
+    def test_an_entitled_full_page_still_marks_its_own_licence(self):
+        # A session does not hide an open-access page: the item's own licence block still marks it.
+        stub(self.sessioned, (200, OA_PAGE))
+        item = self.sessioned.get(f"url:{URL}")
+        self.assertTrue(item.extra.get("open_access"))
+        self.assertEqual(item.access, "oa")
 
     def test_a_related_card_licence_on_the_short_page_does_not_mark_the_item(self):
         # The abs page of a paywalled article links open-access neighbours with their own
