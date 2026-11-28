@@ -30,9 +30,9 @@ and ``d`` are properties of the item and the project alone; nothing here does I/
 """
 from __future__ import annotations
 
-from .commands.search import coverage, overlap
 from .models import AcademicItem
 from .project import Project
+from .ranking import coverage, overlap
 
 #: Weights of the shared axes. The question sits above recency and below the cluster: it is
 #: the second-best evidence there is, and ``a``'s weight is the sparse one.
