@@ -4,7 +4,8 @@ Key: a DOI, a PII or a ScienceDirect URL
 # ScienceDirect
 
 Subscription fulltext for Elsevier DOI prefixes (`10.1016/`, `10.1006/`, `10.1053/`, `10.1067/`).
-Read-only: only a DOI / `PII:<id>` / bare PII / full article URL is resolved, normalized to `pii:<ID>`.
+Read-only: only a DOI / `PII:<id>` / bare PII / full article URL is resolved — a URL or PII normalizes to
+`pii:<ID>`, a DOI stays `doi:<DOI>` and `get` trades it for a PII over one `doi.org` hop before fetching the page.
 
 - An unauthenticated session is silently rewritten to `/abs/` by `X-ARTICLE-REDIRECT`, leaving
   metadata only — a normal degradation, not an error.

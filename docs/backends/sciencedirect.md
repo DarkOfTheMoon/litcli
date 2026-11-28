@@ -4,7 +4,8 @@ Key: a DOI, a PII or a ScienceDirect URL
 # ScienceDirect
 
 Elsevier DOI 前缀（`10.1016/`、`10.1006/`、`10.1053/`、`10.1067/`）的订阅全文，只读，只按 DOI / `PII:<id>` /
-裸 PII / 整条 URL 解析，归一为 `pii:<ID>`。
+裸 PII / 整条 URL 解析：URL 与 PII 归一为 `pii:<ID>`，DOI 原样保留为 `doi:<DOI>`，由 `get` 走一次 `doi.org`
+换成 PII 再取页面。
 
 - 未认证会话被 `X-ARTICLE-REDIRECT` 静默改写成 `/abs/`，只余题录——正常降级，不是错误。
 - 页面被 Cloudflare 拦时是 403 + `cf-mitigated: challenge` + 正文 `Are you a robot` / `__cf_chl` /
