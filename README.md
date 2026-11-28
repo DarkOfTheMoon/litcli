@@ -92,7 +92,7 @@ litcli backends                      # 自测：列出已配置后端及能力
 | `litcli refs <key>` / `citing <key>` / `related <key>`（均可 `--limit N`、`--sort cited`、`--format table\|json\|csl`） | 参考文献（回溯奠基）／引用该文的文献（前向跟进）／语义邻居；按 openalex → semanticscholar → opencitations → crossref → europepmc 依次问；`refs` 与 `related` 会把其余能答的源接着问完、按身份去重补到 `--limit`（`citing` 只取第一个答案），被限流就明说 `[skipped]` 换下一个，`--backend` 或 `源/` 前缀钉死一个源、不再补；该文没有邻居列表时退回按标题实词检索并标注 |
 | `litcli data get <key> [--format table\|json\|csl]` | 单条全字段 |
 | `litcli export <key>... [--format csljson\|bibtex\|ris\|text] [--no-cite]` | 导出引文；`csljson` 可喂 `pandoc --citeproc`；`--no-cite` 只对 `text` 生效。arXiv key 仅在 `--backend openalex\|crossref` 下归一为 DOI |
-| `litcli fetch <DOI 或出版社文章 URL> [--out DIR] [--no-download] [--lines N] [--email ADDR] [--scihub]`（旧动词 `fetch fulltext <doi>` 仍接受；`--download` 自 0.6 起被移除——下载是默认行为，`--no-download` 打印链接） | 保存全文：本地库 → Unpaywall → OpenAlex → Europe PMC → Zenodo → 各出版社订阅副本（按其 DOI 前缀自动尝试，见后端文档）→ 落地页；`--lines` 顺带预览正文前 N 行，`--email` 作为 Unpaywall/OpenAlex 礼貌池的联系邮箱 |
+| `litcli fetch <DOI 或出版社文章 URL> [--out DIR] [--no-download] [--lines N] [--email ADDR] [--scihub]`（旧动词 `fetch fulltext <doi>` 仍接受；`--download` 及其唯一缩写 `--down` 自 0.6 起被移除——下载是默认行为，`--no-download` 打印链接） | 保存全文：本地库 → Unpaywall → OpenAlex → Europe PMC → Zenodo → 各出版社订阅副本（按其 DOI 前缀自动尝试，见后端文档）→ 落地页；`--lines` 顺带预览正文前 N 行，`--email` 作为 Unpaywall/OpenAlex 礼貌池的联系邮箱 |
 | `litcli fetch --book "书名\|ISBN" [--backend zlibrary\|doab\|openlibrary] [--limit N] [--pick N]` | 图书候选 → 选定补全书目 → 保存文件（ISBN 自动走此路径）；`--limit` 候选条数、`--pick` 选第几条 |
 
 **写库**（默认 Zotero；只读后端会报 `[skipped]` 并以退出码 2 结束）

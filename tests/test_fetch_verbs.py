@@ -25,8 +25,11 @@ class ParseTest(unittest.TestCase):
     def test_the_old_verb_parses_and_the_old_flag_is_rejected(self):
         a = build_parser().parse_args(["fetch", "fulltext", "10.1/x"])
         self.assertEqual((a.target, a.extra), ("fulltext", ["10.1/x"]))
-        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as caught:
             build_parser().parse_args(["fetch", "fulltext", "10.1/x", "--download"])
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn("unrecognized arguments: --download", err.getvalue())
 
     def test_an_unquoted_title_parses(self):
         a = build_parser().parse_args(["fetch", "--book", "finite", "volume", "method"])

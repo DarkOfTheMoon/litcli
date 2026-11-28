@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- `fetch --download`：0.1 遗留的无操作别名（下载本来就是默认）。连同其唯一缩写 `--down` 一起，现在会被
+  argparse 拒绝；要「只打印链接」用 `--no-download`。旧动词 `fetch fulltext <doi>` 仍接受。
+
 ## [0.5.1] - 2026-11-28
 
 ### Changed
