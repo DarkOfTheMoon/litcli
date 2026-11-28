@@ -15,9 +15,10 @@ docs = ["AGENTS.md", "README.md", "README.en.md", "skills/litcli/SKILL.md",
 # plan-3 Task 1 moved the OA marker tests to the instance method (+12 tok); the additions
 # above already recede as plan-2 Task 9 lands, so both fall together.
 # The spec caps the READMEs in bytes (18 000 / 20 000); these are the token guards that bind.
-# Measured 2026-11-28: README.md 17 584 B -> 6 440 tok, README.en.md 19 132 B -> 5 161 tok.
-"README.md" = 6500
-"README.en.md" = 5200
+# They are that byte cap in tokens at the measured ratio, so neither guard can pass while the
+# other fails: 17 681 B -> 6 477 tok, 19 241 B -> 5 188 tok on 2026-11-28.
+"README.md" = 6600
+"README.en.md" = 5400
 "AGENTS.md" = 3000
 # The spec caps only docs/backends/* at 1 500; these subsystem and process docs predate that cap.
 "docs/survey.md" = 2000
