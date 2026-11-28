@@ -52,7 +52,7 @@ class SurveyLiveTest(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.cfg = config.load_config()
         for patcher in (mock.patch.dict(os.environ, {"LITCLI_NO_CACHE": "1"}),
-                        mock.patch.object(survey, "paths", survey.paths)):
+                        mock.patch.object(survey.project, "paths", survey.paths)):
             patcher.start()
             self.addCleanup(patcher.stop)
 

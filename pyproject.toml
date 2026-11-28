@@ -58,7 +58,8 @@ litcli = "litcli.cli:main"
 version = {attr = "litcli._version.__version__"}
 
 [tool.setuptools]
-packages = ["litcli", "litcli.backends", "litcli.commands"]
+packages = ["litcli", "litcli.backends", "litcli.commands",
+            "litcli.commands.survey"]
 
 # Files a wheel must carry beyond the importable package: the documented config template and
 # the agent skill source. They install under <prefix>/config.example.toml and

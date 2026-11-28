@@ -36,4 +36,3 @@ docs = ["AGENTS.md", "README.md", "README.en.md", "skills/litcli/SKILL.md",
 # Raised for plan-2 Task 8's export and entrypoint cases (+60 lines); plan-3 Task 7 splits this file
 # and deletes the entry, so the 8 000 cap comes back then.
 "tests/test_cli_helpers.py" = 12500
-"tests/test_survey_run.py" = 16581

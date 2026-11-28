@@ -3,7 +3,8 @@
 [English](survey.en.md)
 
 `survey` 把一个课题做成可持续多天的项目：沿引文图谱一跳一跳收网，收到的全文与元数据落盘，每一步都可续跑、
-可事后审查。命令入口 `litcli/commands/survey.py`，项目状态 `litcli/project.py`，准入 `litcli/admission.py`，
+可事后审查。命令入口 `litcli/commands/survey/` 包（`cmd`/`loop`/`copy`/`deps`/`project`/`report`），
+项目状态 `litcli/project.py`，准入 `litcli/admission.py`，
 打分 `litcli/scoring.py`，档位 `litcli/effort.py`，事件格式 `litcli/survey_events.py`。
 
 ## 项目在磁盘上

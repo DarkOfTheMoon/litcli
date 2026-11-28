@@ -100,7 +100,7 @@ class SurveyE2ETest(unittest.TestCase):
         self.backend._throttle = lambda: None
         self.graph = Graph()
         self.backend._transport = self.graph
-        patcher = mock.patch.object(survey, "deps_from_config",
+        patcher = mock.patch.object(survey.cmd, "deps_from_config",
                                     lambda cfg, p: survey.Deps(
                                         backend=self.backend,
                                         resolve=lambda doi: {

@@ -54,7 +54,7 @@ class SurveyNewTest(unittest.TestCase):
         self.root = Path(self._tmp.name)
         self.backend = FakeBackend()
         self.cfg = {}
-        patcher = mock.patch.object(survey, "get_all_backends",
+        patcher = mock.patch.object(survey.cmd, "get_all_backends",
                                     lambda cfg, corpora=False: {"openalex": self.backend})
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -214,7 +214,7 @@ class SurveyNewTest(unittest.TestCase):
         other.name = "crossref"
         other.hits = [AcademicItem(source="crossref", key="10.5/rom", title="wick boiling review",
                                    doi="10.5/rom", year="2020")]
-        with mock.patch.object(survey, "get_all_backends",
+        with mock.patch.object(survey.cmd, "get_all_backends",
                                lambda cfg, corpora=False: {"openalex": self.backend,
                                                            "crossref": other}):
             self.run_cmd()
