@@ -293,16 +293,19 @@ class RenderTreeTest(unittest.TestCase):
         self.assertEqual(render_tree(nodes),
                          "  └─ alpha  (A)\n     ├─ beta  (B)\n     │  └─ gamma  (C)\n     └─ delta  (D)")
 
-    def test_a_cycle_and_an_empty_tree_stop(self):
+    def test_cycles_and_empty_inputs_stop(self):
         cycle = [{"key": "A", "name": "alpha", "parent": "B"},
                  {"key": "B", "name": "beta", "parent": "A"}]
         self.assertEqual(render_tree(cycle), "")
+        # A grandchild naming the root also leaves no root: one parent per key.
+        back = [{"key": k, "name": k, "parent": p} for k, p in
+                (("A", ""), ("B", "A"), ("C", "B"), ("A", "C"))]
+        self.assertEqual(render_tree(back), "")
         self.assertEqual(render_tree([]), "")
-        self.assertEqual(render_tree([{"key": "X", "name": "", "parent": ""}]), "")  # an unnamed node
-        # A node listed twice must not be walked twice (the ``seen`` guard).
-        twice = [{"key": "A", "name": "alpha", "parent": ""},
-                 {"key": "B", "name": "beta", "parent": "A"}] * 2
-        self.assertEqual(render_tree(twice), "  ├─ alpha  (A)\n  │  ├─ beta  (B)")
+        self.assertEqual(render_tree([{"key": "X", "name": "", "parent": ""}]), "")
+        # A duplicated node is what reaches ``walk`` twice; only ``seen`` stops it.
+        twice = [{"key": k, "name": k, "parent": p} for k, p in (("A", ""), ("B", "A"))] * 2
+        self.assertEqual(render_tree(twice), "  ├─ A  (A)\n  │  ├─ B  (B)")
 
 
 class ExportTest(unittest.TestCase):
@@ -311,18 +314,25 @@ class ExportTest(unittest.TestCase):
         item = AcademicItem(source="zotero", key="K1", title="A title", item_type="article",
                             creators=[{"family": "Smith", "given": "Jo"}], year="2020")
 
+        def __init__(self):
+            self.got = []
+
         def get(self, key):
+            self.got.append(key)
             return replace(self.item, key=key)
 
     def _run(self, argv):
-        buf, err = io.StringIO(), io.StringIO()
-        with mock.patch("litcli.commands.keys.get_backend", return_value=self._Store()), \
+        # FetchFulltextTest._run patches another command module, so they do not fold.
+        store, buf, err = self._Store(), io.StringIO(), io.StringIO()
+        self.store = store
+        with mock.patch("litcli.commands.keys.get_backend", return_value=store), \
                 contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
             rc = cli.main(argv)
         return rc, buf.getvalue(), err.getvalue()
 
     def test_each_format_keeps_its_documented_shape(self):
-        checks = {"csljson": lambda out: json.loads(out)["title"] == "A title",  # one key: the bare object
+        # One key is the bare object; the list is the multi-key shape, pinned below.
+        checks = {"csljson": lambda out: json.loads(out)["title"] == "A title",
                   "bibtex": lambda out: out.startswith("@article"),
                   "ris": lambda out: "TY  - " in out,
                   "text": lambda out: "(Smith 2020)" in out,
@@ -336,8 +346,9 @@ class ExportTest(unittest.TestCase):
     def test_csljson_lists_one_entry_per_key(self):
         rc, out, err = self._run(["export", "K1", "K2", "--format", "csljson"])
         self.assertEqual((rc, err), (0, ""))
-        # Distinct ids prove each key was fetched, not the first one twice.
         self.assertEqual([(i["id"], i["title"]) for i in json.loads(out)], [("K1", "A title"), ("K2", "A title")])
+        # The backend was asked for both keys, in order.
+        self.assertEqual(self.store.got, ["K1", "K2"])
 
 
 class BrokenPipeTest(unittest.TestCase):

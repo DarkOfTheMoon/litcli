@@ -14,5 +14,5 @@ class ModuleEntryTest(unittest.TestCase):
     def test_version_through_the_module_entry(self):
         done = subprocess.run([sys.executable, "-m", "litcli", "--version"],
                               cwd=ROOT, capture_output=True, text=True, timeout=60, check=False)
-        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
         self.assertEqual(done.stdout.strip(), f"litcli {__version__}")
