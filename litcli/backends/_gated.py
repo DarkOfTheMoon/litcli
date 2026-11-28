@@ -69,7 +69,7 @@ _FORMS_TAG_RE = re.compile(r",\s*([^,\s:]+):")
 #: Access" on every page but carries no such class). The bare ``creative-commons__description``
 #: *class* is not enough on its own: related-item cards on the same page carry that class too,
 #: so the block must also say what it is. A parameterised set keeps the marker in one place.
-OA_MARKERS = ("is an open access article",
+OA_MARKERS = (
               r"creative-commons__description[^>]*>\s*this (?:is|article)",
               "distributed under the terms of the creative commons",
               r"""class=["'][^"']*\bopen-access""")
@@ -79,8 +79,8 @@ OA_RE = re.compile("|".join(OA_MARKERS), re.I)
 def is_open_access(page_html: str) -> bool:
     """True when the page carries one of the open-access markers.
 
-    Module-level so a site module can re-export it (the markers are shared); the class method
-    is the same check.
+    Module-level so a test can call the check without an instance; the class method is the
+    same check.
     """
     return bool(OA_RE.search(page_html or ""))
 
@@ -192,7 +192,7 @@ def doi_from(key: str, *, prefix_re: re.Pattern | None = None) -> str:
     return _clean_doi(found.group(0)) if found else ""
 
 
-def normalize_key(key: str, *, tag: str = "", url_re: re.Pattern | None, forms: str,
+def normalize_key(key: str, *, tag: str = "", url_re: re.Pattern | None = None, forms: str,
                   embedded_doi_re: re.Pattern | None = None, fallback_tag: str = "") -> str:
     """Classify a key and return ``doi:<DOI>`` or ``url:<item URL>``.
 

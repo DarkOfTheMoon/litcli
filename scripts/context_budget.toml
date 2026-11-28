@@ -9,7 +9,9 @@ docs = ["AGENTS.md", "README.md", "README.en.md", "skills/litcli/SKILL.md",
 "litcli/backends/_gated.py" = 8000
 # Peak while plan-2 Task 1 carries all five sites at once; the site files' deletions and plan-3 Task 3's
 # guard deletion bring it back, so the spec's 10 000 is restored at plan-2 Task 9.
-"tests/test_gated_sites.py" = 11000
+"tests/test_gated_sites.py" = 11200
+# plan-3 Task 1 moved the OA marker tests to the instance method (+12 tok); the additions
+# above already recede as plan-2 Task 9 lands, so both fall together.
 # The spec caps the READMEs in bytes (18 000 / 20 000); these are the token guards that bind.
 # Measured 2026-11-28: README.md 17 584 B -> 6 440 tok, README.en.md 19 132 B -> 5 161 tok.
 "README.md" = 6500
@@ -31,5 +33,7 @@ docs = ["AGENTS.md", "README.md", "README.en.md", "skills/litcli/SKILL.md",
 # Peak while plan-2 dedups this file in place; plan-3 Task 7's split deletes this entry outright.
 "tests/test_browser.py" = 9400
 "tests/test_browser_broker.py" = 12899
-"tests/test_cli_helpers.py" = 12181
+# Raised for plan-2 Task 8's export and entrypoint cases (+60 lines); plan-3 Task 7 splits this file
+# and deletes the entry, so the 8 000 cap comes back then.
+"tests/test_cli_helpers.py" = 12500
 "tests/test_survey_run.py" = 16581

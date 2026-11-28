@@ -99,6 +99,15 @@ class RenderTest(unittest.TestCase):
         self.assertIn('typeset -g _litcli_key="$key" _litcli_path="$path" _litcli_ncmd=$ncmd', out)
         self.assertIn('key="$CURRENT|${(j:,:)words}"', out)
 
+    def test_fish_registers_booleans_without_a_value(self):
+        # A store_true flag must render bare and a value flag must keep ``-r``; both lists come
+        # from the spec, so a flag reclassified as taking a value cannot slip through.
+        out = render("fish", _spec()).splitlines()
+        bare = [ln for ln in out if ln.endswith("-l all")]
+        valued = [ln for ln in out if ln.endswith("-l limit -r")]
+        self.assertTrue(bare and valued)
+        self.assertTrue(all("-r" not in ln for ln in bare))
+
     def test_fish_skeleton(self):
         out = render("fish", _spec())
         self.assertIn("complete -c litcli", out)

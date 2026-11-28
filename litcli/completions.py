@@ -42,8 +42,8 @@ def build_spec(parser: argparse.ArgumentParser) -> dict:
     """Introspect an argparse parser into a flat completion spec.
 
     Returns ``{"top": [...], "subs": {path: [children]}, "opts": {path: {flag: choices-or-None}},
-    "files": [file flags], "file_positionals": {(path, rel_index): name}}`` where ``path`` is a
-    tuple of command names (``()`` for the root).
+    "files": [file flags], "file_positionals": {(path, rel_index): name}, "booleans": {flags}}``
+    where ``path`` is a tuple of command names (``()`` for the root).
     """
     spec: dict = {"top": [], "subs": {}, "opts": {}, "files": sorted(FILE_FLAGS),
                   "file_positionals": FILE_POSITIONALS, "booleans": set()}
