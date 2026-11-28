@@ -672,7 +672,8 @@ class SessionTest(_SessionFixture):
         page.url = "https://hdl.handle.net/11511/123"
         page.content.return_value = "<html>" + "x" * 50 + "</html>"
         with mock.patch.object(self.s, "_page", return_value=page), \
-                mock.patch.object(browser, "_CHALLENGE_POLL", 0):
+                mock.patch.object(browser, "_CHALLENGE_POLL", 0), \
+                mock.patch.object(browser, "_REDIRECT_GRACE", 0):
             data = self.s.download("https://hdl.handle.net/11511/123")
         self.assertTrue(data.startswith(b"%PDF"))
 

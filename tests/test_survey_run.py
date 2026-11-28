@@ -476,6 +476,14 @@ class SurveyRunTest(unittest.TestCase):
         return {r["identity"]: r for r in project.read_seen(self.project)
                 if r.get("hop") == hop and r.get("identity") != "doi:10.1002/seed"}
 
+    def _reset_trace(self):
+        """Drop the checkpoint and the trace a subTest wants to run again from scratch."""
+        for stray in list(self.project.root.glob("seen.jsonl")):
+            stray.unlink()
+        trace = self.project.root / "trace.jsonl"
+        if trace.exists():
+            trace.unlink()
+
     def test_a_hop_keeps_its_best_candidates_not_its_first(self):
         # The cap used to be spent as candidates arrived, so with a threshold that let most of
         # a hop through, "the first two the source happened to return" decided the collection.
@@ -856,11 +864,7 @@ class SurveyRunTest(unittest.TestCase):
         # the source's mood and the row keeps its place while the envelope has hops left.
         for status, stop_reason in ((404, "saturated"), (429, "max_hops")):
             with self.subTest(status=status):
-                for stray in list(self.project.root.glob("seen.jsonl")):
-                    stray.unlink()
-                soup = self.project.root / "trace.jsonl"
-                if soup.exists():
-                    soup.unlink()
+                self._reset_trace()
                 project.append_seen(self.project, {"identity": "doi:10.1002/seed", "admit": True,
                                                    "reason": "seed", "seed": "flag",
                                                    "key": "10.1002/seed", "score": 0.0, "parts": {}})
@@ -956,11 +960,7 @@ class SurveyRunTest(unittest.TestCase):
         for exc in (NotFound("[openalex] HTTP 404: Not Found"), KeyError("not found: 0702012"),
                     ValueError("Expecting value: line 1 column 1 (char 0)")):
             with self.subTest(exc=type(exc).__name__):
-                for stray in list(self.project.root.glob("seen.jsonl")):
-                    stray.unlink()
-                soup = self.project.root / "trace.jsonl"
-                if soup.exists():
-                    soup.unlink()
+                self._reset_trace()
                 project.append_seen(self.project, {"identity": "doi:10.1002/seed", "admit": True,
                                                    "reason": "seed", "seed": "flag",
                                                    "key": "10.1002/seed", "score": 0.0, "parts": {}})

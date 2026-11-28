@@ -484,40 +484,101 @@ class FetchFulltextTest(unittest.TestCase):
         self.assertEqual((rc, files), (0, ["10.1_x.pdf"]))
         self.assertEqual(os.stat(os.path.join(self.dir, "10.1_x.pdf")).st_mode & 0o777, 0o644)
 
-    def test_a_wall_served_instead_of_the_pdf_falls_through_to_the_tail(self):
-        # The URL said PDF but the OA host answered a login page: the rest of the chain (and
-        # --scihub) still deserves its turn instead of the command ending on a verify error.
-        import litcli.cli as cli
+    def test_a_link_that_answers_no_file_still_falls_through_the_chain(self):
+        """A head that answers but yields no bytes must not cost the tail its turn.
 
-        head = {"has_fulltext": True, "kind": "unpaywall", "format": "pdf",
-                "url": "https://legal/wall"}
-        tail = {"has_fulltext": True, "kind": "scihub", "url": "https://sci/x.pdf",
-                "access": "public"}
-        with mock.patch("litcli.commands.fetch.pdfutil.download",
-                        side_effect=[b"<html>sign in</html>", b"%PDF-1.4 sci"]) as download, \
-             mock.patch("litcli.commands.fetch.fulltext_mod.resolve_fulltext",
-                        side_effect=[head, tail]) as resolve:
-            rc = cli.main(["fetch", "10.1/x", "--lines", "0"])
-        self.assertEqual(rc, 0)
-        self.assertTrue(resolve.call_args.kwargs.get("tail_only"))
-        self.assertIn("public copy", self.err.getvalue())
-        self.assertEqual(download.call_count, 2)
-        self.assertEqual(os.listdir(self.dir), ["10.1_x.pdf"])
+        Five heads fail in their own way -- a wall served in place of the PDF, a download the
+        transport drops, and three publisher endpoints refusing the bytes -- and every one of
+        them must still leave the landing page and Sci-Hub their turn. Each case carries the
+        checks of the test it replaces.
+        """
+        import contextlib
+        from types import SimpleNamespace
 
-    def test_a_failed_download_falls_through_to_the_tail(self):
         import litcli.cli as cli
         from litcli.errors import Unavailable
 
-        head = {"has_fulltext": True, "kind": "openalex", "format": "pdf", "url": "https://x/p.pdf"}
-        tail = {"has_fulltext": True, "kind": "zenodo", "url": "https://z/p.pdf"}
-        with mock.patch("litcli.commands.fetch.pdfutil.download",
-                        side_effect=[Unavailable("connection reset"), b"%PDF-1.4 z"]), \
-             mock.patch("litcli.commands.fetch.fulltext_mod.resolve_fulltext",
-                        side_effect=[head, tail]) as resolve:
-            rc = cli.main(["fetch", "10.1/x", "--lines", "0"])
-        self.assertEqual(rc, 0)
-        self.assertTrue(resolve.call_args.kwargs.get("tail_only"))
-        self.assertIn("connection reset", self.err.getvalue())
+        wall = b"<html>sign in</html>"
+        scihub = {"has_fulltext": True, "kind": "scihub", "url": "https://sci/x.pdf",
+                  "access": "public"}
+
+        def refusing(reason):
+            class Pub:
+                def get_attachment(self, key):
+                    raise RuntimeError(reason)
+            return Pub()
+
+        cases = [
+            # target, head, download steps, publisher backends, tail, checks
+            ("10.1/x",
+             {"has_fulltext": True, "kind": "unpaywall", "format": "pdf",
+              "url": "https://legal/wall"},
+             [wall, b"%PDF-1.4 sci"], None, scihub, [
+                 ("assertEqual", ("rc", 0)),
+                 ("assertTrue", ("tail_only",)),
+                 ("assertIn", ("public copy", "err")),
+                 ("assertEqual", ("downloads", 2)),
+                 ("assertEqual", ("files", ["10.1_x.pdf"])),
+             ]),
+            ("10.1/x",
+             {"has_fulltext": True, "kind": "openalex", "format": "pdf",
+              "url": "https://x/p.pdf"},
+             [Unavailable("connection reset"), b"%PDF-1.4 z"], None,
+             {"has_fulltext": True, "kind": "zenodo", "url": "https://z/p.pdf"}, [
+                 ("assertEqual", ("rc", 0)),
+                 ("assertTrue", ("tail_only",)),
+                 ("assertIn", ("connection reset", "err")),
+             ]),
+            ("10.1063/x",
+             {"has_fulltext": True, "kind": "aip", "url": "https://a/article",
+              "access": "entitled"},
+             [b"%PDF-1.4 sci"], {"aip": refusing("[aip] no PDF bytes")}, scihub, [
+                 ("assertEqual", ("rc", 0)),
+                 ("assertTrue", ("tail_only",)),
+                 ("assertIn", ("public copy", "err")),
+             ]),
+            ("10.1002/x",
+             {"has_fulltext": True, "kind": "wiley", "url": "https://w/article",
+              "access": "entitled"},
+             [b"%PDF-1.4 sci"], {"wiley": refusing("[wiley] not entitled")}, scihub, [
+                 ("assertEqual", ("rc", 0)),
+                 ("assertTrue", ("tail_only",)),
+                 ("assertIn", ("public copy", "err")),
+                 ("assertEqual", ("files", ["10.1002_x.pdf"])),
+             ]),
+            ("10.1007/x",
+             {"has_fulltext": True, "kind": "springer", "url": "https://s/article",
+              "access": "entitled"},
+             [b"%PDF-1.4 sci"], {"springer": refusing("[springer] no PDF bytes")}, scihub, [
+                 ("assertEqual", ("rc", 0)),
+                 ("assertTrue", ("tail_only",)),
+                 ("assertIn", ("public copy", "err")),
+             ]),
+        ]
+        for target, head, steps, publishers, tail, checks in cases:
+            with self.subTest(kind=head["kind"]):
+                for stray in os.listdir(self.dir):  # the saved-file checks are per case
+                    os.unlink(os.path.join(self.dir, stray))
+                said = len(self.err.getvalue())  # only this case's stderr is under test
+                with contextlib.ExitStack() as stack:
+                    download = stack.enter_context(mock.patch(
+                        "litcli.commands.fetch.pdfutil.download", side_effect=steps))
+                    resolve = stack.enter_context(mock.patch(
+                        "litcli.commands.fetch.fulltext_mod.resolve_fulltext",
+                        side_effect=[head, tail]))
+                    if publishers is not None:
+                        stack.enter_context(mock.patch(
+                            "litcli.commands.fetch.get_all_backends",
+                            return_value=publishers))
+                    rc = cli.main(["fetch", target, "--lines", "0"])
+                result = SimpleNamespace(rc=rc, err=self.err.getvalue()[said:],
+                                         files=os.listdir(self.dir),
+                                         tail_only=resolve.call_args.kwargs.get("tail_only"),
+                                         downloads=download.call_count)
+                for name, args in checks:
+                    getattr(self, name)(*[getattr(result, arg)
+                                          if isinstance(arg, str) and hasattr(result, arg)
+                                          else arg for arg in args])
 
     def test_an_empty_tail_after_a_failed_download_gives_the_link_and_exits_1(self):
         info = {"has_fulltext": True, "kind": "openalex", "format": "pdf", "url": "https://x/wall"}
@@ -545,7 +606,7 @@ class FetchFulltextTest(unittest.TestCase):
         self.assertTrue(out.endswith(".xml\n"))
         self.assertEqual(files, [f"{out.strip().rsplit(os.sep, 1)[-1]}"])
 
-    def _probe_kwarg(self, target):
+    def _guarded_probe(self, name, target):
         from unittest import mock
 
         import litcli.cli as cli
@@ -555,25 +616,13 @@ class FetchFulltextTest(unittest.TestCase):
              mock.patch("litcli.commands.fetch.fulltext_mod.resolve_fulltext",
                         return_value={"has_fulltext": False}) as resolve:
             cli.main(["fetch", target])
-        return resolve.call_args.kwargs["publishers"].get("sciencedirect")
+        return resolve.call_args.kwargs["publishers"].get(name)
 
     def test_an_elsevier_doi_probes_sciencedirect_even_unconfigured(self):
-        self.assertIsNotNone(self._probe_kwarg("10.1016/j.cma.2004.11.019"))
+        self.assertIsNotNone(self._guarded_probe("sciencedirect", "10.1016/j.cma.2004.11.019"))
 
     def test_another_publisher_does_not_pay_a_sciencedirect_probe(self):
-        self.assertIsNone(self._probe_kwarg("10.1103/PhysRevLett.126.151601"))
-
-    def _wiley_probe(self, target):
-        from unittest import mock
-
-        import litcli.cli as cli
-
-        sentinel = object()
-        with mock.patch("litcli.commands.fetch._optional_backend", return_value=sentinel), \
-             mock.patch("litcli.commands.fetch.fulltext_mod.resolve_fulltext",
-                        return_value={"has_fulltext": False}) as resolve:
-            cli.main(["fetch", target])
-        return resolve.call_args.kwargs["publishers"].get("wiley")
+        self.assertIsNone(self._guarded_probe("sciencedirect", "10.1103/PhysRevLett.126.151601"))
 
     def test_a_disabled_publisher_is_reported_as_switched_off_and_not_probed(self):
         # ``enabled = false`` raises out of ``get_backend``, so the report used to call the
@@ -598,10 +647,10 @@ class FetchFulltextTest(unittest.TestCase):
         self.assertNotIn("wiley", [c.args[0] for c in optional.call_args_list])
 
     def test_a_wiley_doi_probes_wiley_even_unconfigured(self):
-        self.assertIsNotNone(self._wiley_probe("10.1002/nme.1628"))
+        self.assertIsNotNone(self._guarded_probe("wiley", "10.1002/nme.1628"))
 
     def test_another_publisher_does_not_pay_a_wiley_probe(self):
-        self.assertIsNone(self._wiley_probe("10.1103/PhysRevLett.126.151601"))
+        self.assertIsNone(self._guarded_probe("wiley", "10.1103/PhysRevLett.126.151601"))
 
     def test_a_wiley_url_normalizes_to_its_doi(self):
         from unittest import mock
@@ -614,28 +663,16 @@ class FetchFulltextTest(unittest.TestCase):
         self.assertEqual(resolve.call_args.args[0], "10.1002/nme.1628")
 
     def test_a_jphysiol_doi_probes_wiley_too(self):
-        self.assertIsNotNone(self._wiley_probe("10.1113/JP280000"))
-
-    def _springer_probe(self, target):
-        from unittest import mock
-
-        import litcli.cli as cli
-
-        sentinel = object()
-        with mock.patch("litcli.commands.fetch._optional_backend", return_value=sentinel), \
-             mock.patch("litcli.commands.fetch.fulltext_mod.resolve_fulltext",
-                        return_value={"has_fulltext": False}) as resolve:
-            cli.main(["fetch", target])
-        return resolve.call_args.kwargs["publishers"].get("springer")
+        self.assertIsNotNone(self._guarded_probe("wiley", "10.1113/JP280000"))
 
     def test_a_springer_doi_probes_springer_even_unconfigured(self):
-        self.assertIsNotNone(self._springer_probe("10.1007/s11831-021-09587-6"))
+        self.assertIsNotNone(self._guarded_probe("springer", "10.1007/s11831-021-09587-6"))
 
     def test_a_nature_doi_probes_springer_too(self):
-        self.assertIsNotNone(self._springer_probe("10.1038/s41598-024-80509-9"))
+        self.assertIsNotNone(self._guarded_probe("springer", "10.1038/s41598-024-80509-9"))
 
     def test_a_wiley_doi_does_not_pay_a_springer_probe(self):
-        self.assertIsNone(self._springer_probe("10.1002/nme.1628"))
+        self.assertIsNone(self._guarded_probe("springer", "10.1002/nme.1628"))
 
     def test_a_springer_url_normalizes_to_its_doi(self):
         from unittest import mock
@@ -658,23 +695,11 @@ class FetchFulltextTest(unittest.TestCase):
             cli.main(["fetch", "https://www.nature.com/articles/s41598-024-80509-9"])
         self.assertEqual(resolve.call_args.args[0], "10.1038/s41598-024-80509-9")
 
-    def _cambridge_probe(self, target):
-        from unittest import mock
-
-        import litcli.cli as cli
-
-        sentinel = object()
-        with mock.patch("litcli.commands.fetch._optional_backend", return_value=sentinel), \
-             mock.patch("litcli.commands.fetch.fulltext_mod.resolve_fulltext",
-                        return_value={"has_fulltext": False}) as resolve:
-            cli.main(["fetch", target])
-        return resolve.call_args.kwargs["publishers"].get("cambridge")
-
     def test_a_cambridge_doi_probes_cambridge_even_unconfigured(self):
-        self.assertIsNotNone(self._cambridge_probe("10.1017/jfm.2016.10"))
+        self.assertIsNotNone(self._guarded_probe("cambridge", "10.1017/jfm.2016.10"))
 
     def test_another_publisher_does_not_pay_a_cambridge_probe(self):
-        self.assertIsNone(self._cambridge_probe("10.1103/PhysRevLett.126.151601"))
+        self.assertIsNone(self._guarded_probe("cambridge", "10.1103/PhysRevLett.126.151601"))
 
     def test_a_cambridge_url_is_resolved_and_its_doi_reaches_the_chain(self):
         # The URL path carries Cambridge's own product id, so only the page can say the DOI.
@@ -708,26 +733,14 @@ class FetchFulltextTest(unittest.TestCase):
         self.assertIn("[error] [cambridge] empty key", err)
         self.assertIn("cambridge:<DOI>", err)
 
-    def _aip_probe(self, target):
-        from unittest import mock
-
-        import litcli.cli as cli
-
-        sentinel = object()
-        with mock.patch("litcli.commands.fetch._optional_backend", return_value=sentinel), \
-             mock.patch("litcli.commands.fetch.fulltext_mod.resolve_fulltext",
-                        return_value={"has_fulltext": False}) as resolve:
-            cli.main(["fetch", target])
-        return resolve.call_args.kwargs["publishers"].get("aip")
-
     def test_an_aip_doi_probes_aip_even_unconfigured(self):
-        self.assertIsNotNone(self._aip_probe("10.1063/1.870872"))
+        self.assertIsNotNone(self._guarded_probe("aip", "10.1063/1.870872"))
 
     def test_a_jasa_doi_probes_aip_too(self):
-        self.assertIsNotNone(self._aip_probe("10.1121/1.1902154"))
+        self.assertIsNotNone(self._guarded_probe("aip", "10.1121/1.1902154"))
 
     def test_another_publisher_does_not_pay_an_aip_probe(self):
-        self.assertIsNone(self._aip_probe("10.1103/PhysRevLett.126.151601"))
+        self.assertIsNone(self._guarded_probe("aip", "10.1103/PhysRevLett.126.151601"))
 
     def test_a_legacy_aip_url_normalizes_to_its_doi(self):
         from unittest import mock
@@ -738,18 +751,6 @@ class FetchFulltextTest(unittest.TestCase):
                         return_value={"has_fulltext": False}) as resolve:
             cli.main(["fetch", "https://aip.scitation.org/doi/abs/10.1063/1.870872"])
         self.assertEqual(resolve.call_args.args[0], "10.1063/1.870872")
-
-    def _guarded_probe(self, name, target):
-        from unittest import mock
-
-        import litcli.cli as cli
-
-        sentinel = object()
-        with mock.patch("litcli.commands.fetch._optional_backend", return_value=sentinel), \
-             mock.patch("litcli.commands.fetch.fulltext_mod.resolve_fulltext",
-                        return_value={"has_fulltext": False}) as resolve:
-            cli.main(["fetch", target])
-        return resolve.call_args.kwargs["publishers"].get(name)
 
     def test_each_guarded_doi_probes_its_own_backend(self):
         for name, doi in (("acm", "10.1145/3290605.3300233"),
@@ -825,29 +826,6 @@ class FetchFulltextTest(unittest.TestCase):
         self.assertIn("[error] [aip] empty key", err)
         self.assertIn("aip:<DOI>", err)
 
-    def test_a_failed_aip_download_falls_through_to_the_tail(self):
-        from unittest import mock
-
-        import litcli.cli as cli
-
-        class Pub:
-            def get_attachment(self, key):
-                raise RuntimeError("[aip] no PDF bytes")
-
-        head = {"has_fulltext": True, "kind": "aip", "url": "https://a/article",
-                "access": "entitled"}
-        tail = {"has_fulltext": True, "kind": "scihub", "url": "https://sci/x.pdf",
-                "access": "public"}
-        with mock.patch("litcli.commands.fetch.get_all_backends",
-                        return_value={"aip": Pub()}), \
-             mock.patch("litcli.commands.fetch.fulltext_mod.resolve_fulltext",
-                        side_effect=[head, tail]) as resolve, \
-             mock.patch("litcli.commands.fetch.pdfutil.download", return_value=b"%PDF-1.4 sci"):
-            rc = cli.main(["fetch", "10.1063/x", "--lines", "0"])
-        self.assertEqual(rc, 0)
-        self.assertTrue(resolve.call_args.kwargs.get("tail_only"))
-        self.assertIn("public copy", self.err.getvalue())
-
     def test_an_oa_link_on_a_publisher_host_downloads_through_that_session(self):
         # Unpaywall often answers with the publisher's own PDF endpoint, which still challenges
         # a bare client: the host, not the hit's kind, decides whose session carries the fetch.
@@ -882,57 +860,6 @@ class FetchFulltextTest(unittest.TestCase):
         rc, _out, err, _files = self._run(["fetch", "wiley:"], {"has_fulltext": False})
         self.assertEqual(rc, 2)
         self.assertIn("[error] [wiley] not a DOI", err)
-
-    def test_a_failed_publisher_download_falls_through_to_the_tail(self):
-        # An unentitled Wiley page still answers and names a PDF URL, so the chain stops there;
-        # its failed download must not cost the landing page or Sci-Hub their turn.
-        from unittest import mock
-
-        import litcli.cli as cli
-
-        class Pub:
-            def get_attachment(self, key):
-                raise RuntimeError("[wiley] not entitled")
-
-        head = {"has_fulltext": True, "kind": "wiley", "url": "https://w/article",
-                "access": "entitled"}
-        tail = {"has_fulltext": True, "kind": "scihub", "url": "https://sci/x.pdf",
-                "access": "public"}
-        with mock.patch("litcli.commands.fetch.get_all_backends",
-                        return_value={"wiley": Pub()}), \
-             mock.patch("litcli.commands.fetch.fulltext_mod.resolve_fulltext",
-                        side_effect=[head, tail]) as resolve, \
-             mock.patch("litcli.commands.fetch.pdfutil.download", return_value=b"%PDF-1.4 sci"):
-            rc = cli.main(["fetch", "10.1002/x", "--lines", "0"])
-        self.assertEqual(rc, 0)
-        self.assertTrue(resolve.call_args.kwargs.get("tail_only"))
-        self.assertIn("public copy", self.err.getvalue())
-        self.assertEqual(os.listdir(self.dir), ["10.1002_x.pdf"])
-
-    def test_a_failed_springer_download_falls_through_to_the_tail(self):
-        # A Springer page always names a citation_pdf_url; without entitlement it lands back on
-        # the page, and the landing page / Sci-Hub still deserve their turn.
-        from unittest import mock
-
-        import litcli.cli as cli
-
-        class Pub:
-            def get_attachment(self, key):
-                raise RuntimeError("[springer] no PDF bytes")
-
-        head = {"has_fulltext": True, "kind": "springer", "url": "https://s/article",
-                "access": "entitled"}
-        tail = {"has_fulltext": True, "kind": "scihub", "url": "https://sci/x.pdf",
-                "access": "public"}
-        with mock.patch("litcli.commands.fetch.get_all_backends",
-                        return_value={"springer": Pub()}), \
-             mock.patch("litcli.commands.fetch.fulltext_mod.resolve_fulltext",
-                        side_effect=[head, tail]) as resolve, \
-             mock.patch("litcli.commands.fetch.pdfutil.download", return_value=b"%PDF-1.4 sci"):
-            rc = cli.main(["fetch", "10.1007/x", "--lines", "0"])
-        self.assertEqual(rc, 0)
-        self.assertTrue(resolve.call_args.kwargs.get("tail_only"))
-        self.assertIn("public copy", self.err.getvalue())
 
     def test_an_empty_tail_after_a_failed_publisher_download_gives_the_link(self):
         from unittest import mock

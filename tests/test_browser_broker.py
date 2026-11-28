@@ -1,5 +1,6 @@
 """The broker's control port: one line per command, EOF is a released lease."""
 
+import contextlib
 import io
 import json
 import os
@@ -71,58 +72,54 @@ class BrokerTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
         paths.browser_session_file().parent.mkdir(parents=True, exist_ok=True)
 
+    @contextlib.contextmanager
+    def _launch(self, **kw):
+        """Serve a broker, yield it once its port is up, and stop it on the way out."""
+        b, port = _serve(**kw)
+        try:
+            yield b, port
+        finally:
+            b.stop()
+
     def test_hello_answers_the_cdp_port_and_becomes_a_lease(self):
         # The connection is kept, not closed like `_line` does: the lease ends with the socket,
         # and a closed one may already be gone by the time the count is read.
-        b, port = _serve()
-        try:
+        with self._launch() as (b, port):
             s = _hold(port)
             try:
                 self.assertEqual(b.leases, 1)
             finally:
                 s.close()
-        finally:
-            b.stop()
         # _hold's answer is the same reply `connect` reads; its fields are covered next.
 
     def test_the_hello_reply_carries_the_port_and_ownership(self):
-        b, port = _serve()
-        try:
+        with self._launch() as (_b, port):
             answer = _line(port, {"cmd": "hello", "version": bb.PROTOCOL_VERSION,
                                   "headless": True, "pid": 1})
             self.assertEqual(answer["cdp_port"], 41_000)
             self.assertTrue(answer["owns"])
-        finally:
-            b.stop()
 
     def test_hello_names_the_browser_pid_beside_the_broker_pid(self):
         # "close the window to end it" has to name the window: the broker's own pid goes with
         # the broker, and the window outlives it.
-        b, port = _serve(backend=lambda: bb.Backend(41_000, True, None, 4242))
-        try:
+        with self._launch(backend=lambda: bb.Backend(41_000, True, None, 4242)) as (_b, port):
             answer = _line(port, {"cmd": "hello", "version": bb.PROTOCOL_VERSION,
                                   "headless": False, "pid": 1})
             self.assertEqual(answer["browser_pid"], 4242)
             self.assertEqual(answer["broker_pid"], os.getpid())
-        finally:
-            b.stop()
 
     def test_connect_carries_the_browser_pid_to_the_lease(self):
         # `browser stop` prints this pid. Without it the message falls back to the broker's own,
         # which dies with the stop, so the reader is handed a pid that is already gone.
-        b, port = _serve(backend=lambda: bb.Backend(41_000, True, None, 4242))
-        try:
+        with self._launch(backend=lambda: bb.Backend(41_000, True, None, 4242)) as (_b, port):
             lease = bb.connect(port, headless=False)
             try:
                 self.assertEqual(lease.browser_pid, 4242)
             finally:
                 lease.close()
-        finally:
-            b.stop()
 
     def test_closing_the_hello_connection_releases_the_lease(self):
-        b, port = _serve()
-        try:
+        with self._launch() as (b, port):
             s = _hold(port)
             self.assertEqual(b.leases, 1)
             s.close()
@@ -131,20 +128,15 @@ class BrokerTest(unittest.TestCase):
                     break
                 time.sleep(0.02)
             self.assertEqual(b.leases, 0)
-        finally:
-            b.stop()
 
     def test_an_unknown_command_is_one_error_line_and_the_others_survive(self):
-        b, port = _serve()
-        try:
+        with self._launch() as (_b, port):
             self.assertIn("error", _line(port, {"cmd": "wat"}))
             lease = _hold(port)
             status = _line(port, {"cmd": "status"})
             self.assertEqual(status["leases"], 1)
             self.assertEqual(status["profile"], str(paths.browser_profile_dir()))
             lease.close()
-        finally:
-            b.stop()
 
     def test_a_dead_attached_browser_is_replaced_before_the_next_lease_is_answered(self):
         # The user closed the window this broker had attached to. Nothing else notices, so
@@ -154,14 +146,11 @@ class BrokerTest(unittest.TestCase):
         answers = iter([bb.Backend(41_001, False, lambda: stops.append("old")),
                         bb.Backend(41_002, True, lambda: stops.append("new"), 777)])
         with mock.patch.object(bb, "cdp_ready",
-                               side_effect=lambda port, timeout=0.5: port == 41_002):
-            b, port = _serve(backend=lambda: next(answers), idle_minutes=0)
-            try:
-                answer = _line(port, {"cmd": "hello", "version": bb.PROTOCOL_VERSION,
-                                      "headless": True, "pid": 1})
-                live = bb.read_session()["cdp_port"]
-            finally:
-                b.stop()
+                               side_effect=lambda port, timeout=0.5: port == 41_002), \
+                self._launch(backend=lambda: next(answers), idle_minutes=0) as (_b, port):
+            answer = _line(port, {"cmd": "hello", "version": bb.PROTOCOL_VERSION,
+                                  "headless": True, "pid": 1})
+            live = bb.read_session()["cdp_port"]
         self.assertEqual(answer["cdp_port"], 41_002)
         self.assertTrue(answer["owns"])
         # The dead attach is detached; the new backend's own stop runs at the broker's teardown.
@@ -177,8 +166,8 @@ class BrokerTest(unittest.TestCase):
         def stop():
             seen.append(bb.read_session() is not None)
 
-        b, _port = _serve(backend=lambda: bb.Backend(41_000, True, stop), idle_minutes=0)
-        b.stop()
+        with self._launch(backend=lambda: bb.Backend(41_000, True, stop), idle_minutes=0) as (_b, _port):
+            pass
         self.assertEqual(seen, [True])
         self.assertIsNone(bb.read_session())
 
@@ -197,26 +186,20 @@ class BrokerTest(unittest.TestCase):
             t.start()
             t.join()
 
-        b, _port = _serve(backend=lambda: bb.Backend(41_000, True, stop), idle_minutes=0)
-        b.stop()
+        with self._launch(backend=lambda: bb.Backend(41_000, True, stop), idle_minutes=0) as (_b, _port):
+            pass
         self.assertEqual(held, ["locked"])
 
     def test_status_also_looks_at_a_browser_that_died(self):
         answers = iter([bb.Backend(41_001, False, None), bb.Backend(41_002, True, None, 7)])
         with mock.patch.object(bb, "cdp_ready",
-                               side_effect=lambda port, timeout=0.5: port == 41_002):
-            b, port = _serve(backend=lambda: next(answers), idle_minutes=0)
-            try:
-                self.assertEqual(_line(port, {"cmd": "status"})["cdp_port"], 41_002)
-            finally:
-                b.stop()
+                               side_effect=lambda port, timeout=0.5: port == 41_002), \
+                self._launch(backend=lambda: next(answers), idle_minutes=0) as (_b, port):
+            self.assertEqual(_line(port, {"cmd": "status"})["cdp_port"], 41_002)
 
     def test_status_names_the_profile_directory(self):
-        b, port = _serve(profile_directory="Profile 1")
-        try:
+        with self._launch(profile_directory="Profile 1") as (_b, port):
             self.assertEqual(_line(port, {"cmd": "status"})["profile_directory"], "Profile 1")
-        finally:
-            b.stop()
 
     def test_a_browser_that_cannot_start_is_a_message_not_a_traceback(self):
         # The broker is spawned detached, so its stderr is a pipe nobody reads: an exception
@@ -243,12 +226,10 @@ class BrokerTest(unittest.TestCase):
             calls.append(timeout)
             return len(calls) > 1
 
-        b, port = _serve(backend=lambda: bb.Backend(41_001, False, None), idle_minutes=0)
-        with mock.patch.object(bb, "cdp_ready", side_effect=ready):
-            try:
-                self.assertEqual(_line(port, {"cmd": "status"})["cdp_port"], 41_001)
-            finally:
-                b.stop()
+        with self._launch(backend=lambda: bb.Backend(41_001, False, None),
+                          idle_minutes=0) as (_b, port), \
+                mock.patch.object(bb, "cdp_ready", side_effect=ready):
+            self.assertEqual(_line(port, {"cmd": "status"})["cdp_port"], 41_001)
         self.assertEqual(calls, [0.5, 2.0])  # the second look waits longer
 
     def test_a_temporarily_held_profile_gets_a_second_try_before_the_broker_leaves(self):
@@ -258,17 +239,14 @@ class BrokerTest(unittest.TestCase):
         backend = _backend_from(bb.Backend(41_001, True, None),     # up, then dies
                                 bb.ProfileBusy(bb._BUSY_SENTENCE),  # the name is briefly taken
                                 bb.Backend(41_002, True, None, 9))
-        with mock.patch.object(bb.sys, "stderr", io.StringIO()):
-            b, port = _serve(backend=backend, idle_minutes=0)
-        with mock.patch.object(bb, "cdp_ready",
-                               side_effect=lambda port, timeout=0.5: port == 41_002), \
+        with mock.patch.object(bb.sys, "stderr", io.StringIO()), \
+                self._launch(backend=backend, idle_minutes=0) as (_b, port), \
+                mock.patch.object(bb, "cdp_ready",
+                                  side_effect=lambda port, timeout=0.5: port == 41_002), \
                 mock.patch.object(bb, "_HOLD_SETTLE", 0.05), \
                 mock.patch.object(bb.sys, "stderr", io.StringIO()):
-            try:
-                self.assertEqual(_line(port, {"cmd": "status"})["cdp_port"], 41_002)
-                self.assertEqual(bb.read_session()["cdp_port"], 41_002)
-            finally:
-                b.stop()
+            self.assertEqual(_line(port, {"cmd": "status"})["cdp_port"], 41_002)
+            self.assertEqual(bb.read_session()["cdp_port"], 41_002)
 
     def test_a_failed_relaunch_says_why_before_the_broker_leaves(self):
         # Otherwise the client is left with "did not answer" and knows nothing about the cause,
@@ -276,15 +254,12 @@ class BrokerTest(unittest.TestCase):
         backend = _backend_from(bb.Backend(41_001, True, None),
                                 bb.BrowserUnavailable("no usable browser here"),
                                 bb.BrowserUnavailable("no usable browser here"))
-        b, port = _serve(backend=backend, idle_minutes=0)
         err = io.StringIO()
-        with mock.patch.object(bb, "cdp_ready", return_value=False), \
-                mock.patch.object(bb, "_HOLD_SETTLE", 0.05), \
-                mock.patch.object(bb.sys, "stderr", err):
-            try:
-                _line(port, {"cmd": "status"})
-            finally:
-                b.stop()
+        with mock.patch.object(bb.sys, "stderr", err), \
+                self._launch(backend=backend, idle_minutes=0) as (_b, port), \
+                mock.patch.object(bb, "cdp_ready", return_value=False), \
+                mock.patch.object(bb, "_HOLD_SETTLE", 0.05):
+            _line(port, {"cmd": "status"})
         self.assertIn("no usable browser here", err.getvalue())
         self.assertEqual(err.getvalue().count("no usable browser here"), 1)
 
@@ -294,12 +269,12 @@ class BrokerTest(unittest.TestCase):
         cases = [(True, True, True), (True, False, False), (False, True, False)]
         for owns, headless, killed in cases:
             with self.subTest(owns=owns, headless=headless):
-                b, _port = _serve(
-                    backend=lambda owns=owns: bb.Backend(41_000, owns, None, 4242),
-                    headless=headless, idle_minutes=0)
                 with mock.patch.object(bb.os, "kill") as kill, \
-                        mock.patch.object(bb, "_wait_gone"):
-                    b.stop()
+                        mock.patch.object(bb, "_wait_gone"), \
+                        self._launch(backend=lambda owns=owns: bb.Backend(
+                            41_000, owns, None, 4242),
+                            headless=headless, idle_minutes=0) as (_b, _port):
+                    pass
                 self.assertEqual(kill.called, killed)
                 if killed:
                     kill.assert_called_once_with(4242, bb._KILL)
@@ -346,16 +321,13 @@ class BrokerTest(unittest.TestCase):
         # take it down again; the stale pid it reports is the fact stop wants. The backend here
         # can be called once, so a heal would be a second call and blow up.
         backend = _backend_from(bb.Backend(41_000, True, None, 4242))
-        b, port = _serve(backend=backend, idle_minutes=0)
-        try:
-            with mock.patch.object(bb, "cdp_ready", return_value=False):
-                lease = bb.connect(port, headless=True, heal=False)
-                try:
-                    self.assertEqual(lease.browser_pid, 4242)
-                finally:
-                    lease.close()
-        finally:
-            b.stop()
+        with self._launch(backend=backend, idle_minutes=0) as (_b, port), \
+                mock.patch.object(bb, "cdp_ready", return_value=False):
+            lease = bb.connect(port, headless=True, heal=False)
+            try:
+                self.assertEqual(lease.browser_pid, 4242)
+            finally:
+                lease.close()
 
     def test_a_heal_that_stays_busy_answers_with_the_busy_sentence(self):
         # Both attempts finding the profile held is not the same as a dead browser: the client
@@ -364,15 +336,12 @@ class BrokerTest(unittest.TestCase):
         busy = "your Chrome is already running on this profile without a debugging port"
         backend = _backend_from(bb.Backend(41_002, True, None),
                                 bb.ProfileBusy(busy), bb.ProfileBusy(busy))
-        b, port = _serve(backend=backend, idle_minutes=0)
-        try:
-            with mock.patch.object(bb, "cdp_ready", return_value=False), \
-                    mock.patch.object(bb, "_HOLD_SETTLE", 0.05), \
-                    mock.patch.object(bb.sys, "stderr", io.StringIO()), \
-                    self.assertRaises(bb.BrokerUnavailable) as caught:
-                bb.status(port)
-        finally:
-            b.stop()
+        with self._launch(backend=backend, idle_minutes=0) as (_b, port), \
+                mock.patch.object(bb, "cdp_ready", return_value=False), \
+                mock.patch.object(bb, "_HOLD_SETTLE", 0.05), \
+                mock.patch.object(bb.sys, "stderr", io.StringIO()), \
+                self.assertRaises(bb.BrokerUnavailable) as caught:
+            bb.status(port)
         self.assertIn("without a debugging port", str(caught.exception))
 
     def test_a_busy_sentence_is_printed_once_not_twice(self):
@@ -381,16 +350,13 @@ class BrokerTest(unittest.TestCase):
         busy = "your Chrome is already running on this profile without a debugging port"
         backend = _backend_from(bb.Backend(41_002, True, None), bb.ProfileBusy(busy),
                                 bb.ProfileBusy(busy))
-        b, port = _serve(backend=backend, idle_minutes=0)
         said = io.StringIO()
-        try:
-            with mock.patch.object(bb, "cdp_ready", return_value=False), \
-                    mock.patch.object(bb, "_HOLD_SETTLE", 0.05), \
-                    mock.patch.object(bb.sys, "stderr", said), \
-                    self.assertRaises(bb.BrokerUnavailable):
-                bb.status(port)
-        finally:
-            b.stop()
+        with self._launch(backend=backend, idle_minutes=0) as (_b, port), \
+                mock.patch.object(bb, "cdp_ready", return_value=False), \
+                mock.patch.object(bb, "_HOLD_SETTLE", 0.05), \
+                mock.patch.object(bb.sys, "stderr", said), \
+                self.assertRaises(bb.BrokerUnavailable):
+            bb.status(port)
         self.assertEqual(said.getvalue().count(busy), 1)
 
     def test_an_empty_busy_reason_is_still_a_refusal(self):
@@ -398,15 +364,12 @@ class BrokerTest(unittest.TestCase):
         # dict without a port and the client would die on the missing key instead.
         backend = _backend_from(bb.Backend(41_002, True, None), bb.ProfileBusy(""),
                                 bb.ProfileBusy(""))
-        b, port = _serve(backend=backend, idle_minutes=0)
-        try:
-            with mock.patch.object(bb, "cdp_ready", return_value=False), \
-                    mock.patch.object(bb, "_HOLD_SETTLE", 0.05), \
-                    mock.patch.object(bb.sys, "stderr", io.StringIO()), \
-                    self.assertRaises(bb.BrokerUnavailable) as caught:
-                bb.connect(port, headless=True)
-        finally:
-            b.stop()
+        with self._launch(backend=backend, idle_minutes=0) as (_b, port), \
+                mock.patch.object(bb, "cdp_ready", return_value=False), \
+                mock.patch.object(bb, "_HOLD_SETTLE", 0.05), \
+                mock.patch.object(bb.sys, "stderr", io.StringIO()), \
+                self.assertRaises(bb.BrokerUnavailable) as caught:
+            bb.connect(port, headless=True)
         self.assertIn("the browser is gone", str(caught.exception))
 
     def test_a_failed_heal_answers_with_its_reason(self):
@@ -415,16 +378,13 @@ class BrokerTest(unittest.TestCase):
         backend = _backend_from(bb.Backend(41_001, True, None),
                                 bb.BrowserUnavailable("no usable browser here"),
                                 bb.BrowserUnavailable("no usable browser here"))
-        b, port = _serve(backend=backend, idle_minutes=0)
         err = io.StringIO()
-        try:
-            with mock.patch.object(bb, "cdp_ready", return_value=False), \
-                    mock.patch.object(bb, "_HOLD_SETTLE", 0.05), \
-                    mock.patch.object(bb.sys, "stderr", err), \
-                    self.assertRaises(bb.BrokerUnavailable) as caught:
-                bb.status(port)
-        finally:
-            b.stop()
+        with mock.patch.object(bb.sys, "stderr", err), \
+                self._launch(backend=backend, idle_minutes=0) as (_b, port), \
+                mock.patch.object(bb, "cdp_ready", return_value=False), \
+                mock.patch.object(bb, "_HOLD_SETTLE", 0.05), \
+                self.assertRaises(bb.BrokerUnavailable) as caught:
+            bb.status(port)
         self.assertIn("no usable browser here", str(caught.exception))
 
 
@@ -434,8 +394,7 @@ class LifecycleTest(BrokerTest):
         self.clock = mock.Mock(return_value=1000.0)
 
     def test_the_discovery_file_is_written_private_and_complete(self):
-        b, port = _serve(clock=self.clock)
-        try:
+        with self._launch(clock=self.clock) as (_b, port):
             info = json.loads(paths.browser_session_file().read_text())
             self.assertEqual(info["control_port"], port)
             self.assertEqual(info["leases"], 0)
@@ -443,12 +402,9 @@ class LifecycleTest(BrokerTest):
             self.assertEqual(info["pid"], os.getpid())
             if not paths._IS_WINDOWS:  # Windows has no POSIX bits; it reports 0o666 either way
                 self.assertEqual(paths.browser_session_file().stat().st_mode & 0o777, 0o600)
-        finally:
-            b.stop()
 
     def test_a_reader_never_sees_half_a_written_session_file(self):
-        b, port = _serve(clock=self.clock)
-        try:
+        with self._launch(clock=self.clock) as (b, port):
             seen = []
             real_dump = json.dump
 
@@ -467,54 +423,39 @@ class LifecycleTest(BrokerTest):
             self.assertEqual(bb.read_session()["control_port"], port)
             self.assertFalse(paths.browser_session_file().with_name(
                 paths.browser_session_file().name + ".tmp").exists())
-        finally:
-            b.stop()
 
     def test_an_idle_broker_exits_and_a_pinned_one_does_not(self):
         for pinned, expected in ((False, True), (True, False)):
             self.clock.return_value = 1000.0
-            b, _port = _serve(clock=self.clock, pinned=pinned)
-            self.clock.return_value = 1000.0 + 11 * 60
-            b.tick()
-            self.assertEqual(b.exited, expected)
-            b.stop()
+            with self._launch(clock=self.clock, pinned=pinned) as (b, _port):
+                self.clock.return_value = 1000.0 + 11 * 60
+                b.tick()
+                self.assertEqual(b.exited, expected)
 
     def test_zero_idle_minutes_never_exits(self):
-        b, _port = _serve(clock=self.clock, idle_minutes=0)
-        try:
+        with self._launch(clock=self.clock, idle_minutes=0) as (b, _port):
             self.clock.return_value = 10**6
             b.tick()
             self.assertFalse(b.exited)
-        finally:
-            b.stop()
 
     def test_an_idle_exit_backs_off_when_the_lock_is_busy(self):
-        b, _port = _serve(clock=self.clock)
-        try:
+        with self._launch(clock=self.clock) as (b, _port):
             self.clock.return_value = 1000.0 + 11 * 60
             with mock.patch.object(bb, "profile_lock", side_effect=TimeoutError):
                 b.tick()
             self.assertFalse(b.exited)
-        finally:
-            b.stop()
 
     def test_shutdown_waits_for_leases_unless_forced(self):
-        b, port = _serve()
-        try:
+        with self._launch() as (_b, port):
             lease = _hold(port)
             self.assertFalse(_line(port, {"cmd": "shutdown", "force": False})["stopped"])
             self.assertTrue(_line(port, {"cmd": "shutdown", "force": True})["stopped"])
             lease.close()
-        finally:
-            b.stop()
 
     def test_pin_sets_and_clears(self):
-        b, port = _serve()
-        try:
+        with self._launch() as (_b, port):
             self.assertTrue(_line(port, {"cmd": "pin"})["pinned"])
             self.assertFalse(_line(port, {"cmd": "pin", "pinned": False})["pinned"])
-        finally:
-            b.stop()
 
     def test_the_lock_is_exclusive(self):
         with bb.profile_lock(paths.browser_profile_dir()), \
@@ -970,9 +911,9 @@ class JoinProfileTest(BrokerTest):
     def test_a_broker_only_removes_a_discovery_file_that_is_still_its_own(self):
         # After a profile change two brokers overlap; the one leaving must not delete the
         # newcomer's file.
-        b, _port = _serve(backend=lambda: bb.Backend(41_000, True, None), idle_minutes=0)
-        paths.browser_session_file().write_text(json.dumps({"control_port": 1}))
-        b.stop()
+        with self._launch(backend=lambda: bb.Backend(41_000, True, None),
+                          idle_minutes=0) as (_b, _port):
+            paths.browser_session_file().write_text(json.dumps({"control_port": 1}))
         self.assertEqual(bb.read_session()["control_port"], 1)
 
 
@@ -992,29 +933,23 @@ class EnsureLeaseTest(BrokerTest):
         waited.assert_called_once_with(41998)
 
     def test_a_running_broker_is_joined(self):
-        b, port = _serve()
-        try:
+        with self._launch() as (_b, port):
             paths.browser_session_file().write_text(json.dumps(
                 {"pid": os.getpid(), "control_port": port, "cdp_port": 41_000,
                  "version": bb.PROTOCOL_VERSION}))
             lease = bb.ensure_lease(paths.browser_profile_dir(), headless=True)
             self.assertEqual(lease.cdpport, 41_000)
             lease.close()
-        finally:
-            b.stop()
 
     def test_a_dead_broker_is_replaced(self):
         paths.browser_session_file().write_text(json.dumps(
             {"pid": 1, "control_port": 1, "version": bb.PROTOCOL_VERSION}))
-        b, port = _serve()
-        try:
+        with self._launch() as (_b, port):
             paths.browser_session_file().unlink()   # the fresh broker will write its own
             with mock.patch.object(bb, "_spawn_broker", side_effect=_spawn_that_brings_up(port)):
                 lease = bb.ensure_lease(paths.browser_profile_dir(), headless=True)
             self.assertEqual(lease.cdpport, 41_000)
             lease.close()
-        finally:
-            b.stop()
 
     def test_a_busy_profile_surfaces_as_exit_1_with_the_sentence(self):
         with mock.patch.object(bb, "_spawn_broker",
@@ -1030,8 +965,7 @@ class EnsureLeaseTest(BrokerTest):
             bb.ensure_lease(paths.browser_profile_dir(), headless=True, wait=0.3)
 
     def test_live_follows_the_socket(self):
-        b, port = _serve()
-        try:
+        with self._launch() as (_b, port):
             paths.browser_session_file().write_text(json.dumps(
                 {"pid": os.getpid(), "control_port": port, "cdp_port": 41_000,
                  "version": bb.PROTOCOL_VERSION}))
@@ -1039,8 +973,6 @@ class EnsureLeaseTest(BrokerTest):
             self.assertTrue(lease.live())
             lease.close()
             self.assertFalse(lease.live())
-        finally:
-            b.stop()
 
 
 class CdpProbeTest(BrokerTest):
