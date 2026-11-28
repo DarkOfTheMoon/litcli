@@ -171,8 +171,8 @@ litcli backends                      # 自测：列出已配置后端及能力
 | `openlibrary` · `uspto` | 读 | 开放（uspto 需免费 key） |
 | `cnki` | 读 | 知网网页 |
 | `douban` | 读 | 豆瓣网页 |
-| `sciencedirect` · `wiley` | 读 | 订阅内容，凭你的机构授权（不是 OA） |
-| `springer` · `cambridge` | 读 | 同上；金 OA / CC 许可条目免配置 |
+| `sciencedirect` · `wiley` | 读 | 订阅内容，凭你的机构授权（不是 OA）；即使 OA 也要会话 |
+| `springer` · `cambridge` | 读 | 同上；金 OA / CC 许可条目免配置，也不用会话 |
 | `aip` · `acm` · `aps` · `iop` · `tandf` · `aiaa` · `ieee` | 读 | 同上；即使 OA 也要会话 |
 | `scihub` | 读 | 公开副本（非 OA 授权），加 `--scihub` 才兜底；只按 DOI |
 | `zlibrary` | 读 | 公开副本（非 OA 授权） |

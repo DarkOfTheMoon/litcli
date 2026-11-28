@@ -79,10 +79,10 @@ upgrade. Development uses `./bin/litcli` in the repo. PDF text extraction needs 
 **Windows, from source**: `install.sh` and the completion scripts are POSIX-only; use
 `py -m venv .venv`, `.\\.venv\\Scripts\\Activate.ps1` and `pip install .`, or `bin\\litcli.cmd` inside
 the checkout. PDF previews need `pdftotext.exe` from poppler on `PATH`; completion covers
-bash/zsh/fish only (generate it under Git Bash).
+bash/zsh/fish only (generate it under Git Bash) and the config lands in `%APPDATA%\litcli\config.toml`.
 
-Config lands in `%APPDATA%\litcli\config.toml`. Uninstall with `pip uninstall --break-system-packages litcli` (PEP 668 machines; not
-needed in a venv) and remove `~/.config/litcli` and `~/.local/share/litcli`.
+Uninstall with `pip uninstall --break-system-packages litcli` (PEP 668 machines; not needed in a
+venv) and remove `~/.config/litcli` and `~/.local/share/litcli`.
 
 Everything stays local: citations go into your own Zotero library and the only outbound traffic is to
 the upstream APIs. `install.sh`
@@ -196,8 +196,8 @@ Each backend's gate, session shape and key form are in [docs/backends/](docs/bac
 | `openlibrary` · `uspto` | read | free (uspto needs a free key) |
 | `cnki` | read | CNKI web index |
 | `douban` | read | Douban web |
-| `sciencedirect` · `wiley` | read | subscription content via your institution's entitlement (not OA) |
-| `springer` · `cambridge` | read | same; open-access / CC-licensed articles need no config |
+| `sciencedirect` · `wiley` | read | subscription content via your institution's entitlement (not OA); even OA articles need the session |
+| `springer` · `cambridge` | read | same; open-access / CC-licensed articles need neither config nor session |
 | `aip` · `acm` · `aps` · `iop` · `tandf` · `aiaa` · `ieee` | read | same; even OA articles need the session |
 | `scihub` | read | public copy (non-OA), opt-in via `--scihub`; DOI only |
 | `zlibrary` | read | public copy (non-OA) |
