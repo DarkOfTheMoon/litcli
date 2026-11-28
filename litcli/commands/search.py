@@ -75,7 +75,6 @@ def _fan_out(backends: dict, query: str, limit: int, filters: dict,
     return results
 
 
-
 def search_filters(args) -> dict:
     """Collect the CLI search ``--title/--author/--year/--container`` into a filters dict (non-empty only)."""
     return {k: v for k, v in {

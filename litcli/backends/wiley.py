@@ -27,7 +27,7 @@ import urllib.parse
 from typing import ClassVar
 from urllib.parse import urlparse
 
-from ..errors import BadInput, BotWall, Paywalled, Unavailable
+from ..errors import BadInput, BotWall, NotFound, Paywalled, Unavailable
 from ..models import AcademicItem, extract_year, normalize_author_name
 from ..pdf import is_pdf
 from ..transport import HttpError
@@ -433,6 +433,10 @@ class WileyBackend(GatedBackend):
         doi = normalize_key(key)[4:]
         try:
             body = self._page(doi)
+        except HttpError as e:
+            if e.status in (404, 410):
+                raise NotFound(f"[{self.name}] no such item: {key}") from e
+            raise
         except BotWall:
             if not self.tdm_token:  # a gate is fatal only without the token route
                 raise

@@ -28,7 +28,7 @@ from typing import ClassVar
 from urllib.parse import urlparse
 
 from ..browser import looks_like_pdf
-from ..errors import BadInput, NotFound, Paywalled, for_status
+from ..errors import BadInput, BotWall, NotFound, Paywalled, for_status
 from ..models import AcademicItem, extract_year, normalize_author_name
 from ._cf_gate import gate_message
 from ._cf_gate import load_cookie as _load_cookie
@@ -426,6 +426,9 @@ class ScienceDirectBackend(GatedBackend):
         url = f"https://doi.org/{urllib.parse.quote(doi, safe='/')}"
         # A 302 is the expected answer, so it must not be treated as an error.
         response = self.fetch(url, follow_redirects=False, raise_for_status=False)
+        if response.status_code == 403:
+            # The DOI hop is gated too: report it as the wall, not a bare status.
+            raise BotWall(self.BLOCK_MSG)
         if response.status_code >= 400:
             raise for_status(response.status_code,
                              f"[{self.name}] HTTP {response.status_code} resolving DOI {doi}")
