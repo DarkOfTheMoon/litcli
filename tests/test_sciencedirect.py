@@ -138,10 +138,10 @@ class BlockPageTest(unittest.TestCase):
         self.assertFalse(is_block_page(page))
 
     def test_robot_challenge_markers_detected(self):
+        # Each marker alone decides; the page carries no other marker that could mask it.
         for marker in ("Are you a robot", "__cf_chl", "CPE00001"):
             with self.subTest(marker):
-                self.assertTrue(is_block_page(f"<html><title>Just a moment...</title>"
-                                              f"<body>{marker}</body></html>"))
+                self.assertTrue(is_block_page(f"<html><body>{marker}</body></html>"))
 
 
 class PageToItemTest(unittest.TestCase):

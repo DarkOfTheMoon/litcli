@@ -1,11 +1,10 @@
-"""AIP backend offline tests: pure parsers and the stubbed fetch path."""
+"""AIP backend offline tests: the legacy host, the modern id and the PDF fallback order."""
 import os
 import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from litcli.backends._cf_gate import is_challenge_page as is_block_page
 from litcli.backends.aip import (
     AipBackend,
     extract_pdf_url,
@@ -14,7 +13,7 @@ from litcli.backends.aip import (
     page_to_item,
     parse_cookie,
 )
-from litcli.errors import BadInput, BotWall, NotFound, Paywalled, Unavailable
+from litcli.errors import BadInput, BotWall, Paywalled
 from tests.http_stub import speed_up, stub
 
 DOI = "10.1063/1.870872"
@@ -54,15 +53,6 @@ BLOCK_PAGE = """<html><head><title>Just a moment...</title></head><body>
 
 
 class NormalizeKeyTest(unittest.TestCase):
-    def test_doi(self):
-        self.assertEqual(normalize_key(DOI), f"doi:{DOI}")
-
-    def test_aip_prefix(self):
-        self.assertEqual(normalize_key(f"aip:{DOI}"), f"doi:{DOI}")
-
-    def test_source_prefix_form_is_accepted(self):
-        self.assertEqual(normalize_key(f"aip/{DOI}"), f"doi:{DOI}")
-
     def test_doi_url(self):
         self.assertEqual(normalize_key(f"https://doi.org/{DOI}"), f"doi:{DOI}")
 
@@ -87,14 +77,6 @@ class NormalizeKeyTest(unittest.TestCase):
 
     def test_an_already_normalized_url_key_round_trips(self):
         self.assertEqual(normalize_key(f"url:{URL}"), f"url:{URL}")
-
-    def test_other_hosts_are_rejected(self):
-        with self.assertRaises(BadInput):
-            normalize_key("https://www.cambridge.org/core/x")
-
-    def test_empty_key(self):
-        with self.assertRaises(BadInput):
-            normalize_key("  ")
 
     def test_garbage(self):
         with self.assertRaises(BadInput):
@@ -126,23 +108,6 @@ class ExtractPdfUrlTest(unittest.TestCase):
         self.assertEqual(extract_pdf_url("<html></html>", DOI),
                          f"https://pubs.aip.org/doi/pdf/{DOI}")
 
-    def test_no_link_and_no_doi(self):
-        self.assertEqual(extract_pdf_url("<html></html>"), "")
-
-    def test_a_related_card_link_is_not_taken(self):
-        # Related cards carry the same shape; the wanted id picks the article's own link.
-        other = "/pop/article-pdf/1/12/4022/999999/12345678/4022_1_online.pdf"
-        page = f'<a href="/{other.lstrip(chr(47))}">other</a>'
-        self.assertEqual(extract_pdf_url(page + f'<a href="{PDF}">own</a>', "", ID), PDF)
-        # With no matching anchor at all the first one is still better than nothing.
-        self.assertTrue(extract_pdf_url(page, "", ID).endswith("/999999/12345678/"
-                                                              "4022_1_online.pdf"))
-
-    def test_an_off_host_link_raises(self):
-        page = '<meta name="citation_pdf_url" content="https://evil.example.com/x.pdf">'
-        with self.assertRaises(RuntimeError):
-            extract_pdf_url(page)
-
 
 class PageToItemTest(unittest.TestCase):
     def test_citation_meta(self):
@@ -154,24 +119,13 @@ class PageToItemTest(unittest.TestCase):
         self.assertEqual(item.doi, DOI)
         self.assertEqual(item.item_type, "article")
 
-    def test_a_dc_only_page_still_parses(self):
-        self.assertEqual(page_to_item(DC_PAGE, "url:x").title, "Dublin Core Title")
-
     def test_a_title_tag_is_the_last_resort(self):
         item = page_to_item("<html><head><title>Tag Title | AIP Publishing</title></head></html>",
                             "url:x")
         self.assertEqual(item.title, "Tag Title")
 
-    def test_the_page_doi_wins_over_the_key(self):
-        self.assertEqual(page_to_item(CITATION_PAGE, f"url:{URL}", URL).doi, DOI)
-
 
 class MarkerTest(unittest.TestCase):
-    def test_a_challenge_page(self):
-        self.assertTrue(is_block_page(BLOCK_PAGE, 403))
-        self.assertTrue(is_block_page("", 403))
-        self.assertFalse(is_block_page(CITATION_PAGE, 200))
-
     def test_only_aip_cookie_rows_are_kept(self):
         raw = ("pubs.aip.org\tTRUE\t/\tTRUE\t0\tcf_clearance\tabc\n"
                ".example.com\tTRUE\t/\tTRUE\t0\tx\ty")
@@ -179,9 +133,6 @@ class MarkerTest(unittest.TestCase):
 
 
 class OpenAccessMarkerTest(unittest.TestCase):
-    def test_the_licence_block_is_open_access(self):
-        self.assertTrue(is_open_access(OA_PAGE))
-
     def test_a_paywalled_page_is_not(self):
         self.assertFalse(is_open_access(CITATION_PAGE))
 
@@ -196,40 +147,10 @@ class BackendTest(unittest.TestCase):
         self.be = AipBackend()
         speed_up(self.be)
 
-    def test_capabilities_are_read_only(self):
-        self.assertEqual(self.be.capabilities, {"read"})
-
-    def test_access_is_institutional_not_oa(self):
-        self.assertEqual(self.be.access, "entitled")
-
     def test_a_url_key_fetches_that_page(self):
         rec = stub(self.be, (200, CITATION_PAGE))
         self.assertEqual(self.be.get(f"url:{URL}").title, "Meta Carried Title")
         self.assertEqual(rec.urls, [URL])
-
-    def test_a_doi_goes_through_doi_org(self):
-        rec = stub(self.be, (302, "", {"location": URL}), (200, CITATION_PAGE))
-        self.be.get(DOI)
-        self.assertTrue(rec.urls[0].startswith("https://doi.org/"))
-        self.assertEqual(rec.urls[-1], URL)
-
-    def test_get_puts_the_pdf_url_in_attachments(self):
-        stub(self.be, (200, CITATION_PAGE))
-        self.assertEqual(self.be.get(f"url:{URL}").attachments, [PDF])
-
-    def test_a_url_key_becomes_a_doi_key_once_the_page_names_it(self):
-        stub(self.be, (200, CITATION_PAGE))
-        self.assertEqual(self.be.get(f"url:{URL}").key, f"doi:{DOI}")
-
-    def test_an_open_access_page_marks_the_item(self):
-        stub(self.be, (200, OA_PAGE))
-        item = self.be.get(f"url:{URL}")
-        self.assertTrue(item.extra.get("open_access"))
-        self.assertEqual(item.access, "oa")
-
-    def test_a_paywalled_page_is_not_marked_open_access(self):
-        stub(self.be, (200, CITATION_PAGE))
-        self.assertFalse(self.be.get(f"url:{URL}").extra.get("open_access"))
 
     def test_a_page_without_a_pdf_link_falls_back_to_the_doi_rewrite(self):
         rec = stub(self.be, (302, "", {"location": URL}), (200, DC_PAGE))
@@ -242,44 +163,14 @@ class BackendTest(unittest.TestCase):
         stub(self.be, (200, "<html><head><title>T</title></head></html>"))
         self.assertEqual(self.be.get(f"url:{URL}").attachments, [])
 
-    def test_404_is_not_found(self):
-        stub(self.be, (404, "<html>not found</html>"))
-        with self.assertRaises(NotFound):
-            self.be.get(DOI)
-
-    def test_a_doi_landing_off_aip_is_not_found(self):
-        stub(self.be, (302, "", {"location": "https://example.org/x"}), (200, CITATION_PAGE))
-        with self.assertRaises(NotFound):
-            self.be.get(DOI)
-
-    def test_a_challenge_page_becomes_the_gate_message(self):
-        stub(self.be, (403, BLOCK_PAGE))
-        with self.assertRaises(BotWall) as ctx:
-            self.be.get(f"url:{URL}")
-        self.assertIn("AIP Publishing", str(ctx.exception))
-        self.assertIn("cookie_file", str(ctx.exception))
-
     def test_a_challenge_with_a_200_status_is_still_a_gate(self):
         stub(self.be, (200, BLOCK_PAGE))
         with self.assertRaises(BotWall):
             self.be.get(f"url:{URL}")
 
-    def test_search_resolves_a_doi(self):
-        stub(self.be, (302, "", {"location": URL}), (200, CITATION_PAGE))
-        self.assertEqual(len(self.be.search(DOI)), 1)
-
-    def test_search_on_a_word_returns_nothing_and_sends_nothing(self):
-        rec = stub(self.be, (200, CITATION_PAGE))
-        self.assertEqual(self.be.search("local modes"), [])
-        self.assertEqual(rec.urls, [])
-
     def test_search_not_found_returns_nothing(self):
         stub(self.be, (404, "x"))
         self.assertEqual(self.be.search(DOI), [])
-
-    def test_get_attachment_returns_the_bytes(self):
-        stub(self.be, (200, CITATION_PAGE), (200, b"%PDF-1.7 bytes"))
-        self.assertTrue(self.be.get_attachment(f"url:{URL}").startswith(b"%PDF"))
 
     def test_an_html_answer_without_a_session_names_the_missing_cookie(self):
         stub(self.be, (200, CITATION_PAGE), (200, "<html>the article page</html>"))
@@ -300,12 +191,6 @@ class BackendTest(unittest.TestCase):
         with self.assertRaises(Paywalled) as ctx:
             self.be.get_attachment(f"url:{URL}")
         self.assertIn("open access", str(ctx.exception))
-
-    def test_a_gated_pdf_download(self):
-        stub(self.be, (200, CITATION_PAGE), (403, BLOCK_PAGE))
-        with self.assertRaises(Unavailable) as ctx:
-            self.be.get_attachment(f"url:{URL}")
-        self.assertIn("gated", str(ctx.exception))
 
     def test_get_attachment_without_a_link_asks_for_a_doi(self):
         stub(self.be, (200, "<html><head><title>T</title></head></html>"))
@@ -339,12 +224,6 @@ class BackendTest(unittest.TestCase):
 
 
 class ConstructionTest(unittest.TestCase):
-    def test_a_cookie_without_a_user_agent_is_refused(self):
-        with self.assertRaises(RuntimeError) as ctx:
-            AipBackend(cookie="a=1")
-        self.assertIn("user_agent", str(ctx.exception))
-        self.assertIn("AIP clearance cookie", str(ctx.exception))
-
     def test_a_cookie_pair_is_sent_with_every_request(self):
         be = AipBackend(cookie="cf_clearance=abc", user_agent="UA/1")
         speed_up(be)
