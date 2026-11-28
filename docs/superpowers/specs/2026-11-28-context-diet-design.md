@@ -11,14 +11,14 @@ litcli 经过二十多轮快速开发，代码、测试、文档都在只增不�
 
 膨胀不是均匀的，也不是"东西都还有用"。它是三件事叠出来的：
 
-- **同一事实写 4–6 遍**。ScienceDirect 的取件形态同时存在于 `AGENTS.md:69`、`README.md:188`、
-  `README.en.md`、`skills/litcli/SKILL.md:90`、`config.example.toml:70-79` 与 `sciencedirect.py`
-  模块 docstring。改一处要逐一找齐，最长的那份还在每会话强制加载的文件里。
+- **同一事实写 4–6 遍**。ScienceDirect 的取件形态同时存在于 `AGENTS.md` 的后端表行、`README.md` 与
+  `README.en.md` 的后端表、`skills/litcli/SKILL.md`、`config.example.toml` 的 `[backends.sciencedirect]` 段与
+  `sciencedirect.py` 模块 docstring。改一处要逐一找齐，最长的那份还在每会话强制加载的文件里。
 - **模板复制**。五个 gated 出版社的测试是同一份骨架抄五遍（springer 与 wiley 之间 32 个同名用例），
-  338 例 / 2 277 行守 1 796 行源码；而同类六家早已由 `tests/test_gated_sites.py:19-64` 的 `Site` 表
+  338 例 / 2 277 行守 1 796 行源码；而同类六家早已由 `tests/test_gated_sites.py` 的 `Site` 表
   压成 69 例 / 640 行。
 - **文件只长不拆**。`commands/survey.py` 1 250 行（`run_loop` 单函数 316 行）、`browser_broker.py`
-  1 205 行、`commands/parser.py` 单函数 169 行；`scoring.py:33` 反向 import 命令层。
+  1 205 行、`commands/parser.py` 单函数 169 行；`scoring.py` 反向 import 命令层。
 
 目标：让 agent 干同样的活，阅读量降一个量级，且不丢站点踩坑事实、不改 CLI 契约。
 
@@ -26,13 +26,14 @@ litcli 经过二十多轮快速开发，代码、测试、文档都在只增不�
 
 - 每会话强制加载的 `AGENTS.md`：15 826 tokens → ≤ 3 000 tokens。
 - `README.md` ≤ 18 000 B、`README.en.md` ≤ 20 000 B（现 31 293 / 32 686；这两份按字节计，其余按 token）。
-- 任一源码文件 ≤ 6 000 tokens、任一测试文件 ≤ 8 000 tokens（cl100k 实测）。今天超限的源码只有
+- 任一源码文件 ≤ 6 000 tokens、任一测试文件 ≤ 8 000 tokens（cl100k 实测）。开工前的超限件是源码
   `commands/survey.py` 15 135、`browser_broker.py` 11 719、`browser.py` 6 707、`commands/fetch.py` 6 470
-  四处（都在第四节拆）；
-  超限测试有 `test_survey_run.py` 16 581、
-  `test_browser_broker.py` 12 899、`test_cli_helpers.py` 12 181、`test_browser.py` 9 118，
-  四者按被拆的源码镜像切开。两个汇总件例外并给**放宽**上限：`tests/test_gated_sites.py` ≤ 10 000、
-  `litcli/backends/_gated.py` ≤ 8 000（现 7 883 / 6 236，二者正是并表的落点，"不拆"的裁决优先于上限）。
+  四处（都在第四节拆）；测试 `test_survey_run.py` 16 581、`test_browser_broker.py` 12 899、
+  `test_cli_helpers.py` 12 181、`test_browser.py` 9 118，四者按被拆的源码镜像切开。拆分过半时的实测
+  （survey 与 fetch 已拆完，broker 两半已出去）：`browser_broker.py` 4 800、`browser.py` 3 651、
+  `test_browser_broker.py` 5 131、`test_cli_helpers.py` 5 399、`test_browser.py` 3 607——后者已在上限内，
+  收尾时仍按共享会话／导航／下载切开。两个汇总件例外并给**放宽**上限：`tests/test_gated_sites.py` ≤ 10 000、
+  `litcli/backends/_gated.py` ≤ 8 000（现 9 984 / 3 855，二者正是并表的落点，"不拆"的裁决优先于上限）。
 - 新增的 `docs/backends/*` 每份 ≤ 1 500 tokens（一份一个后端，天然小）。
 - 加一个 gated 后端的一次阅读量：≈ 31 000 tokens → ≤ 10 000。
 - 改一个 gated 后端的调试阅读量：≈ 3 097 行 → ≤ 2 100 行。
@@ -56,7 +57,7 @@ litcli 经过二十多轮快速开发，代码、测试、文档都在只增不�
 
 - 全部改动只落在 `/home/zhanghuijie/Projects/Scholar/litcli-review` 副本；推送时机由用户定，
   隔壁会话正在推同名 origin 仓。
-- 全量 `unittest`（1 850 例）、`ruff check litcli tests`、源码覆盖率（基线 88.74%）三者只许持平或更好。
+- 全量 `unittest`（约 1 800 例，计数不是闸）、`ruff check litcli tests`、源码覆盖率（基线 88.74%）三者只许持平或更好。
 - **计数口径**：tiktoken `cl100k_base`，由 `scripts/context_cost.py` 统一出数，人手不另算。本文所有 token 数同口径。
   受约束的对象只有 `litcli/`、`tests/`、`AGENTS.md`、`README.md`、`README.en.md`、`skills/litcli/SKILL.md`、
   `config.example.toml`、`docs/backends/*`、`docs/browser-session.md`、`docs/survey.md`。
@@ -97,7 +98,8 @@ Gate: cf | waf | anubis | altcha | ddos-guard | browser | none
 Key: <该后端 normalize_key 真正产出的形态>
 ```
 
-`Gate` 的取值沿用代码里的词（`_gated.GATE_KIND` 就是 `cf` / `waf`，`_GATE_NAMES` 同词），不另造
+`Gate` 的取值沿用代码里的词（`GATE_KIND` 就是 `cf` / `waf`——它声明在 `_entitled.EntitledBackend`，只有
+`ieee` 覆写成 `waf`，`_gated` 只是读它；`_GATE_NAMES` 同词），不另造
 `cloudflare` / `turnstile` 这类近义写。判定两头钉死：`GatedBackend` 子类的 `Gate` 必须**等于**该类的
 `GATE_KIND`；其余后端取值必须在闭集内，且没有闸的必须写 `none`——这样"恒真"与"漏写"能分开。
 `Key` 对 `GatedBackend` 子类必须与其 `KEY_FORMS`/`KEY_PREFIX` 一致，其余非空即可。
@@ -106,9 +108,10 @@ Key: <该后端 normalize_key 真正产出的形态>
 
 `README` 的后端表压成三列（后端 / 能力 / 授权），"取什么"列并入对应 `docs/backends/<名>.md`；
 反爬与浏览器内部机制从 `README` 移进 `docs/backends/` 与 `docs/browser-session.md`；
-`SKILL.md` 与 `config.example.toml` 各压到一行/一个键名 + 指针。`AGENTS.md:96` 的加后端指引改成完整五步
-（选基类 → 实现 → `_PUBLISHER_SPECS` 或 `_OPTIONAL_BACKENDS` 注册 → 四份清单 → `docs/backends/<名>.md` 加一份），
-并修掉"订阅出版社继承 `_entitled`"这个已过时的说法。
+`SKILL.md` 与 `config.example.toml` 各压到一行/一个键名 + 指针。加后端指引整体移进
+`docs/contributing.md` 并写成完整五步（选基类 → 实现 → `_PUBLISHER_SPECS` 或 `_OPTIONAL_BACKENDS` 注册 →
+四份清单 → `docs/backends/<名>.md` 加一份），`AGENTS.md` 只留指针；"订阅出版社继承 `_entitled`"这个已过时的
+说法一并改掉。
 
 新增文档共四对：`docs/backends/**`（逐后端）+ `README` 索引、`docs/browser-session.md`、
 `docs/survey.md`、`docs/contributing.md`（把 `AGENTS.md` 里"怎么改这个仓"的流程段落整体移出，
@@ -146,7 +149,7 @@ Key: <该后端 normalize_key 真正产出的形态>
 
 - 前置：五家先作为 `SITES` 行加进去，并因此先改四类泛化用例——`test_the_seed_hosts_are_the_exact_site_hosts`
   （现在断言单一 seed_host，要改成逐站）、URL→DOI 归一、挑战文案、`SiteHostTest` 的集合断言；
-- 先给 `Site` 加 `modern_url`、`dc_page` 两个字段构造器，并把 12 条断言补进对应的既有表测试；
+- 先给 `Site` 加 `modern_url` 字段，并把 12 条断言补进对应的既有表测试；
 - 再按清单逐例删，每站只留 C 段差异断言（aip 旧域与三级兜底、cambridge 产品 id 与短页、
   sciencedirect PII 与 JSON-LD、wiley TDM 整段、springer 三种页面与 `sim-inst-token`）；
 - 验收按 aip 61→34、cambridge 67→40、sciencedirect 73→65、springer 71→58、wiley 66→52 逐文件核对，
@@ -155,8 +158,8 @@ Key: <该后端 normalize_key 真正产出的形态>
 
 族内重复按 B 段抽助手（6 个同体探针合一、续尾测试参数化、fulltext 5 对转发并表、broker 端口前奏抽
 `_launch`、survey 的 trace 重置抽方法、404/5xx 提 mixin），约 207 行，断言一条不减。
-`tests/test_browser.py:664` 补 patch `_REDIRECT_GRACE=0`（姊妹用例 640-642 已这么做），单条 33 秒降到约 1 秒，
-占全套 39% 墙钟。
+`tests/test_browser_fetch.py::test_an_answer_in_place_is_not_waited_out_to_the_cap` 补 patch
+`_REDIRECT_GRACE = 0`（姊妹用例早已这么做），单条 33 秒降到约 1 秒，曾占全套 39% 墙钟。
 
 批序：探针与畸形 key 合并（机械、零风险）→ aip → cambridge → sciencedirect → springer → wiley → 其余助手抽取。
 每批删完先跑 `tests.test_gated_sites`，再跑被删文件并对用例数。
@@ -165,10 +168,10 @@ Key: <该后端 normalize_key 真正产出的形态>
 
 只补「文档写成主路、实际零覆盖」的，不补环境分支：
 
-- `commands/export.py:11-29`（13.2%，`cmd_export` 全函数零执行，而 `AGENTS.md` 把 `export --format csljson`
+- `commands/export.py::cmd_export`（13.2%，全函数零执行，而 `AGENTS.md` 把 `export --format csljson`
   写成正统路径）：4 种 format × 单/多 key。
-- `__main__.py:2-7`：冻结包正是 `python -m litcli` 启动，零覆盖。
-- `commands/data.py:186-218 render_tree`：纯函数，三级嵌套 / 断环 / 空集合。
+- `__main__.py` 的模块入口：冻结包正是 `python -m litcli` 启动，零覆盖。
+- `commands/data.py::render_tree`：纯函数，三级嵌套 / 断环 / 空集合。
 
 `data set`/`data attach`、`diagnostics` 三条错误分支、`playwright.py` 环境分支**本轮不补**，留在后续。
 超出 60 行的部分一律砍掉，不为覆盖率把测试重新堆起来。
@@ -178,31 +181,38 @@ Key: <该后端 normalize_key 真正产出的形态>
 顺序固定，互为前提的同一提交：
 
 1. 死符号 9 处（`alive_elsewhere`、`_combine_authors`、`_pos`、`item_to_csl`、
-   `_ZOTERO_RESPONSE_FIELDS`、`_boolean_flag`、`cache.clear`、8 处 `is_open_access` 死再导出）。
-2. 12 个逐字重复辅助函数并入 `_gated`（`_text`、`_unescaped_when_safe`、`_as_list`、`_pages`、
+   `_ZOTERO_RESPONSE_FIELDS`、`cache.clear`、8 处 `is_open_access` 死再导出）。`_boolean_flag` 不是死符号，
+   它保留但改为读 `spec["booleans"]`（今天写死的字面集合），于是旗标由 `build_spec` 内省，删一个
+   `store_true` 动作即可让它从三个 shell 一并消失。
+2. 12 个重复辅助函数归口到 `backends/_parse.py`（`_text`、`_unescaped_when_safe`、`_as_list`、`_pages`、
    `_metas`、`_record_doi`、`_creators_from_ld`、`_dc_fields`、`_json_ld`、嵌套 `first()`、
-   `doi_from`、`_pdf_link`）。**归口只在 `_gated`**：`_entitled._refusal_reason` 与 `_cf_gate` 的调用点
-   一并改到 `_gated` 的对应函数，但 `_cf_gate` 的 meta 正则本体原样不动（它是"不许动"项，搬的是调用不是正则）。
+   `doi_from`、`_pdf_link`），`_gated` 再导出这一组，臂侧照旧经 `_gated` 取。`_pages` 不是纯搬：两份副本会
+   `strip` 参数且以 `first or single` 兜底，`_gated` 版以 `single or first` 兜底——第三参数在 `_fields` 是
+   `citation_pages`、在 `_ld_fields` 是 `pagination`，都是站点印好的整段页码，该压过孤单的首页，故取
+   `single or first`；副本多出的 `strip` 一并带上（meta 值自带页面空白）。
+   **归口只在 `_parse`**：`_entitled._refusal_reason` 与 `_cf_gate` 的调用点
+   一并改到对应函数，但 `_cf_gate` 的 meta 正则本体原样不动（它是"不许动"项，搬的是调用不是正则）。
    随之 `OpenAccessMarkerTest` 必须从"模块级再导出"改走实例方法，这条列入同批。
 3. 删 11 份 `_on_*` 与 7 个配置 arm 的 4 个纯转发（基类已由类属性驱动；`normalize_key` 保留，
-   `publishers.py:34` 经模块名调它）。
+   `publishers.py` 里按模块名取 `normalize_key` 的调用点仍走它）。
 4. 三个 `get`/`get_attachment` 抽钩子（页面获取、PDF URL 选取），方法体各缩到 5–8 行。
-5. `search.py` 的 248 行排序域移 `litcli/ranking.py`，解掉 `scoring.py:33` 的反向 import；
+5. `search.py` 的 248 行排序域移 `litcli/ranking.py`，解掉 `scoring.py` 对命令层的反向 import；
    `search.py` 留再导出。
 6. `survey.py`：先拆 `run_loop` 四块成模块函数，再按子命令拆成 `survey/` 包。
-   `browser_broker.py`：先抽 `_served`，再拆 `browser_proc` / `browser_server` / `browser_client`，
-   `browser_broker` 留再导出。`browser.py` 同批拆成 `browser_nav` / `browser_fetch`，
+   `browser_broker.py`：先抽 `_served`，再把进程侧与客户端侧分别拆到 `browser_proc` / `browser_client` 两路；
+   `browser_broker` 留 `Broker`、`serve`、`main` 与异常聚合，`serve` 里会话文件的写入位置不动。
+   `browser.py` 同批拆成 `browser_nav` / `browser_fetch`，
    `browser.py` 留 `Session` 与配置入口。附带：`parser.py` 按子命令拆、`fetch.py` 拆 `probe` / `emit`。
    **测试随拆**：`test_survey_run.py` 跟着 `survey/` 的模块边界切、`test_browser_broker.py` 跟着 broker
    的切法切、`test_cli_helpers.py` 的 655 行 `FetchFulltextTest` 拆成 fetch/emit/probe 三份、
    `test_browser.py` 按 SharedSession / 导航 / 下载切。源码与对应测试同一提交。
 7. 过抽象两项：`cli.main` 里的五条 `if args.cmd == …` 链并成一张 `cmd → (派发表, 子命令属性名)`
    表（四张现有子表保持不动）；`normalize_key` 的 `tag=` 由 `KEY_PREFIX` 内省，只在显式传入时才覆盖。
-8. 删 `fetch --download`（0.1 遗留，`parser.py:176` 注册为 `store_true`，`fetch.py` 只读 `args.no_download`，
+8. 删 `fetch --download`（0.1 遗留，`parser.py` 里注册为 `store_true`，`fetch.py` 只读 `args.no_download`，
    读一次都没读）。`--download` 曾靠 `argparse.SUPPRESS` 藏在帮助外，删它**不减少任何可见帮助**。
-   四处必须同改：`parser.py:176-177`、`tests/test_fetch_verbs.py:25`（改断言"现在会被拒"）、
-   `completions.py:385` 的布尔旗标集合（留着就会补出一个不存在的旗标）、`README.md:107` 与
-   `README.en.md:145` 的"旧旗标仍接受"括注、`zlibrary.py:325` docstring 里的 `fetch book --download`。
+   六处必须同改：`parser.py` 的动作、`tests/test_fetch_verbs.py::test_the_old_verb_and_flag_is_rejected`
+   （改断言"现在会被拒"）、`README.md` 与 `README.en.md` 的"旧旗标仍接受"括注、`zlibrary.py` docstring 里的
+   `fetch book --download`。`completions.py` 不用改：旗标由 `build_spec` 内省，删动作即从三个 shell 消失。
    用户已有脚本若写了 `--download` 会变成 argparse 报错，故 `README` 改写时要写成"0.6 起不再接受"。
 
 拆分三防：`oldmod.xxx` 访问处必须留再导出；`_page.py` 只许 import `models` 与 `_gated` 纯函数；
@@ -221,7 +231,7 @@ Key: <该后端 normalize_key 真正产出的形态>
    两份 README ≤ 上限、源码 ≤ 6 000 / 测试 ≤ 8 000 / 汇总件 ≤ 各自上限。
 2. `AGENTS.md` 表格 == 注册表（逐行比对）；`docs/backends/` 文件集 == 注册表。
 3. 全量测试绿、例数按每站清单精确下降、源码覆盖率 ≥ 88.74%、`ruff` 干净。
-4. dogfood：按用户路径跑 `./bin/litcli --help`、`search`、`fetch --help`、`browsers status`，
+4. dogfood：按用户路径跑 `./bin/litcli --help`、`search`、`fetch --help`、`browser status`，
    确认命令面未变；按开发者路径照新版 `AGENTS.md` 的加后端五步走一遍（可只做到"写出文件"）。
 5. 失败路径：`context_cost.py --check` 人为超限一次应红；`test_agents_docs` 删掉表格一行应红。
 
@@ -238,7 +248,7 @@ Key: <该后端 normalize_key 真正产出的形态>
 
 ## 不许动
 
-`transport.Session`、`_cf_gate.py:181-209` 的 meta 正则与挑战页 marker、`_gated.extract_pdf_url:458-501`
+`transport.Session`、`_cf_gate` 的 meta 正则与挑战页 marker、`extract_pdf_url`
 的相关卡片判定、`browser_broker` 的 `_pid_alive`/`_running_on`/`_launch_detached`/`_await_port`、
 `completions` 的 bash/zsh 模板、`aggregate` 的身份合并语义、survey 的 `decide`/`rank`/`scoring` 五轴、
 `fulltext._default_resolvers` 链序、`browser.Session._retrying/_navigate_warm/_settle`、

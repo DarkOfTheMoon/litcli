@@ -44,12 +44,12 @@ the table is never behind the code it is supposed to pin.
 ### Task 1: Extend the site table and parameterize the four generalized cases
 
 **Files:**
-- Modify: `tests/test_gated_sites.py:15-64` (`Site`, `SITES`), plus the tests listed below
+- Modify: `tests/test_gated_sites.py` (`Site`, `SITES`), plus the tests listed below
 - Test: `tests/test_gated_sites.py`
 
 **Interfaces:**
-- Produces: `Site(name, module, backend, doi, page_url, pdf_url, gate, modern_url=None, dc_page=None)`;
-  `Site.page(..., dc=False)` also emits a DC page carrying only `dc.title` / `dc.identifier`;
+- Produces: `Site(name, module, backend, doi, page_url, pdf_url, gate, modern_url=None)`;
+  `Site.page(..., dc=True)` also emits a DC page carrying only `dc.title` / `dc.identifier`;
   `Site.refusal_no_session` / `Site.refusal_not_entitled` — the site's two refusal phrases for `Paywalled`
   assertions; they must not swap.
 - The five new `SITES` entries use these values:
@@ -105,7 +105,7 @@ git commit -m "test(gated): put aip, cambridge, sciencedirect, springer and wile
 - Modify: `tests/test_gated_sites.py` (only if a step finds a gap)
 
 **Interfaces:**
-- Consumes: `Site(..., modern_url=..., dc_page=...)` from Task 1.
+- Consumes: `Site(..., modern_url=...)` from Task 1.
 
 - [ ] **Step 1: Land the site-specific assertions**
 
@@ -231,13 +231,13 @@ challenged), `pdfdirect` rewrite at all three levels, `challenge-platform` alone
 - Modify: `tests/test_cli_helpers.py` (six probe helpers, tail-chain tests)
 - Modify: `tests/test_browser_broker.py` (port preamble)
 - Modify: `tests/test_survey_run.py` (trace reset)
-- Modify: `tests/test_browser.py:664` (`_REDIRECT_GRACE` patch)
+- Modify: `tests/test_browser_fetch.py` (`_REDIRECT_GRACE` patch on the in-place-answer case)
 - Modify: `tests/http_stub.py` (404/5xx mixin, if it belongs there)
 
 - [ ] **Step 1: Six probe helpers → one**
 
-`tests/test_cli_helpers.py:548, 566, 619, 661, 711` take the shape already at 742 (`_guarded_probe(name,
-target)`); convert them to calls with a `name` argument.
+The five `_guarded_probe`-shaped bodies in `tests/test_fetch_probe.py` take the shape already there
+(`_guarded_probe(name, target)`); convert them to calls with a `name` argument.
 
 - [ ] **Step 2: Tail-chain tests → one parameterized case**
 
@@ -247,14 +247,14 @@ The five `test_a_link_that_answers_no_file_still_falls_through_the_chain`-shaped
 - [ ] **Step 3: Broker port preamble and survey trace reset**
 
 Extract the repeated "start, await port, yield, kill" preamble in `tests/test_browser_broker.py` into
-`_launch(self, tmp)`; the repeated trace-file reset in `tests/test_survey_run.py` becomes a `_reset_trace()`
+`_launch(self, tmp)`; the repeated trace-file reset in the survey loop tests becomes a `_reset_trace()`
 method on the shared base.
 
 - [ ] **Step 4: The 30-second test**
 
-`tests/test_browser.py:664` gains `mock.patch.object(browser, "_REDIRECT_GRACE", 0)` the way its siblings at
-640-642 already have it. Record the wall-clock before and after
-(`python3 -m unittest tests.test_browser -v` timing line).
+`tests/test_browser_fetch.py::test_an_answer_in_place_is_not_waited_out_to_the_cap` gains
+`mock.patch.object(browser_fetch, "_REDIRECT_GRACE", 0)` the way its siblings already have it. Record the
+wall-clock before and after (`python3 -m unittest tests.test_browser_fetch -v` timing line).
 
 - [ ] **Step 5: Verify nothing was lost**
 

@@ -20,11 +20,11 @@ three oversized `get`/`get_attachment` methods, move ranking out of `commands/` 
 - After every task: the owning test module green, the full suite green, `ruff check litcli tests` clean,
   `coverage report` no file below `scripts/coverage_baseline.txt`.
 - When a module is split, **every public name the old module exposed stays importable from it** (re-export).
-  `publishers.py:34` reaches `module.normalize_key` by module name; nothing may move a name out of sight.
+  `publishers.py` reaches `module.normalize_key` by module name; nothing may move a name out of sight.
 - `.py` text is English throughout.
 - One task per commit. A task that finds it needs another task's output stops and reorders rather than
   reaching across.
-- **Do not touch** (the spec's list): `transport.Session`, `_cf_gate.py:181-209` meta regex and challenge
+- **Do not touch** (the spec's list): `transport.Session`, `_cf_gate`'s meta regex and challenge
   markers, `_gated.extract_pdf_url:458-501`'s related-card judgement, `browser_broker`'s
   `_pid_alive`/`_running_on`/`_launch_detached`/`_await_port` bodies, `completions`' bash/zsh templates,
   `aggregate`'s identity merge, survey's `decide`/`rank`/`scoring` five axes, `fulltext._default_resolvers`
@@ -89,10 +89,10 @@ git commit -m "refactor: drop nine dead symbols; make _boolean_flag read the spe
 
 ---
 
-### Task 2: Fold the duplicated parse helpers into `_gated`
+### Task 2: Fold the duplicated parse helpers into `_parse`
 
 **Files:**
-- Modify: `litcli/backends/_gated.py` (add the helpers, module level)
+- Create: `litcli/backends/_parse.py` (the helpers, module level); `_gated.py` re-exports the set
 - Modify: `litcli/backends/sciencedirect.py`, `wiley.py`, `springer.py`, `cambridge.py`, `aip.py`,
   `acm.py`, `aiaa.py`, `aps.py`, `ieee.py`, `iop.py`, `tandf.py`, `_entitled.py`
 - Test: `tests/test_gated_sites.py`, per-site tests
@@ -103,13 +103,16 @@ optional `prefix_re`), `_pdf_link` (355). These do not exist yet and move in: `_
 `sciencedirect:204`, `wiley:179`, `springer:209`), `_metas(page_html) -> dict[str, list[str]]` (4 copies,
 incl. `scihub:111`), `_json_ld(page_html, want="")` (3), `_ld_fields(rec) -> dict` (3), `_record_doi(rec)`
 (2), `_creators_from_ld(rec) -> list` (2), `_dc_fields(metas) -> dict` (2). The nested `def first(*names)`
-inside `_meta_fields`/`_dc_fields` folds into the existing `_fields`/`first` at `_gated:144`.
+inside `_meta_fields`/`_dc_fields` folds into the existing `_fields`/`first` at `_gated::_fields`.
 
 - [ ] **Step 1: Hoist the seven missing helpers**
 
-Move one copy of each into `_gated`, module level. `_json_ld`, `_ld_fields` and `_pdf_link` exist in
-another form there already only where noted; take the most complete copy and keep both behaviours under the
-shared name where the copies differ, saying in the docstring why.
+Move one copy of each into `backends/_parse.py`, module level. `_json_ld`, `_ld_fields` and `_pdf_link` exist
+in another form there already only where noted; take the most complete copy and keep both behaviours under
+the shared name where the copies differ, saying in the docstring why. `_pages` is not a pure move: the two
+copies strip their arguments and fall back to `first or single`, the base version to `single or first`. The
+third argument is `citation_pages` in `_fields` and `pagination` in `_ld_fields` — a range the site printed
+— so it must beat a lone first page: keep `single or first` and carry the copies' `strip` in.
 
 - [ ] **Step 2: Repoint the call sites, one module at a time**
 
@@ -120,7 +123,7 @@ bodies are not touched** — only callers of the moved helpers move.
 
 - [ ] **Step 3: Verify**
 
-`grep -rn "def _as_list\|def _metas\|def _json_ld\|def _ld_fields\|def _meta_fields\|def _record_doi\|def _creators_from_ld\|def _dc_fields\|def doi_from" litcli/backends/` → `_gated.py` only (plus `crossref._pdf_links`
+`grep -rn "def _as_list\|def _metas\|def _pages\|def _json_ld\|def _ld_fields\|def _meta_fields\|def _record_doi\|def _creators_from_ld\|def _dc_fields\|def doi_from" litcli/backends/` → `_parse.py` only, with `_gated.py` re-exporting (plus `crossref._pdf_links`
 and `zotero_local.first_digit_year`, which are different functions). Full suite green; `coverage report` no
 file lower than baseline; ruff clean.
 
@@ -140,8 +143,8 @@ git commit -m "refactor(gated): hoist the twelve duplicated parse helpers into t
 - Test: `tests/test_gated_sites.py`
 
 **Interfaces:**
-- Consumes: `GatedBackend.matches_url` / `_on_site` (`_gated.py:329-330`), which already read `SITE`.
-- `module.normalize_key` **stays defined** on every arm module: `publishers.py:34` calls it by module name.
+- Consumes: `matches_url` (`_entitled.EntitledBackend::matches_url`), which already reads `SITE`.
+- `module.normalize_key` **stays defined** on every arm module: `publishers.py` calls it by module name.
 
 - [ ] **Step 1: Delete each `def _on_<host>` and its uses**
 
@@ -340,8 +343,7 @@ strongest check that the tree is identical).
 
 - [ ] **Step 1: Remove the flag and its traces**
 
-Parser argument, the `_boolean_flag` literal (already spec-driven after Task 1), the zlibrary docstring, and
-both README parentheticals — rewritten as "`--download` was removed in 0.6; downloading is the default and
+Parser argument, the zlibrary docstring, and both README parentheticals — rewritten as "`--download` was removed in 0.6; downloading is the default and
 `--no-download` prints the link".
 
 - [ ] **Step 2: Retarget the test**
