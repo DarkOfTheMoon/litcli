@@ -459,12 +459,23 @@ class CookieTest(unittest.TestCase):
         hosts = {"www.sciencedirect.com", "linkinghub.elsevier.com",
                  "sciencedirect.com", "elsevier.com"}
         self.assertEqual(set(ScienceDirectBackend.COOKIE_HOSTS), hosts)
-        # A browser export may hold the session on any of them (the bare zones too);
-        # a row for another site must not come through.
-        raw = "".join(f"{host}\tTRUE\t/\tTRUE\t0\tsess_{i}\tv\n"
-                      for i, host in enumerate(sorted(hosts)))
-        raw += ".example.com\tTRUE\t/\tTRUE\t0\tOTHER\tno\n"
-        self.assertEqual(parse_cookie(raw), {f"sess_{i}": "v" for i in range(len(hosts))})
+        # A browser export writes domain cookies with a leading dot and may hold the session
+        # on any of these hosts (the bare zones too); a row for another site must not come
+        # through. Rows are spelled out so a host vanishing from the constant still shows.
+        raw = ("# Netscape HTTP Cookie File\n"
+               ".www.sciencedirect.com\tTRUE\t/\tTRUE\t0\tsess_www\tv\n"
+               ".linkinghub.elsevier.com\tTRUE\t/\tTRUE\t0\tsess_lh\tv\n"
+               ".sciencedirect.com\tTRUE\t/\tTRUE\t0\tsess_bare\tv\n"
+               ".elsevier.com\tTRUE\t/\tTRUE\t0\tsess_ev\tv\n"
+               ".example.com\tTRUE\t/\tTRUE\t0\tOTHER\tno\n")
+        got = parse_cookie(raw)
+        for host, name in (("www.sciencedirect.com", "sess_www"),
+                           ("linkinghub.elsevier.com", "sess_lh"),
+                           ("sciencedirect.com", "sess_bare"),
+                           ("elsevier.com", "sess_ev")):
+            with self.subTest(host):
+                self.assertEqual(got.get(name), "v")
+        self.assertNotIn("OTHER", got)
 
     def test_blank_and_comments_are_skipped(self):
         self.assertEqual(parse_cookie("\n# c\n \n"), {})
