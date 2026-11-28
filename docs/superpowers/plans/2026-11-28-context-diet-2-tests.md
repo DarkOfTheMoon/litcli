@@ -312,7 +312,8 @@ git commit -m "test: cover export, render_tree and the module entrypoint"
 - [ ] **Step 1: Full suite**
 
 Run: `python3 -m unittest discover -s tests 2>&1 | tail -3`
-Expected: `OK`; example count ≈ 1 761 (1 850 − 89 + the merged-case arithmetic of Task 7 Step 2).
+Expected: `OK`. The count is not a gate here — the per-file re-baselines in the ledger are, and `subTest`
+expansion plus the plan-3 commits have moved the suite past the original 1 761 estimate.
 
 - [ ] **Step 2: Lint and coverage**
 

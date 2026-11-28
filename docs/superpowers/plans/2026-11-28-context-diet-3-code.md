@@ -67,8 +67,8 @@ hits. A name with a production caller is not dead; drop it from the task rather 
 
 Nine deletions: `browser.alive_elsewhere`, `models._combine_authors`, `completions._pos`, `citation.item_to_csl`,
 `zotero_local._ZOTERO_RESPONSE_FIELDS`, `cache.clear`, and the eight
-`from ._gated import is_open_access as is_open_access` lines. `OpenAccessMarkerTest` switches to the instance
-method (`backend.is_open_access(page)`) in the same commit.
+`from ._gated import is_open_access as is_open_access` lines. The three direct callers, in `IeeeTest`,
+switch to the instance method (`backend.is_open_access(page)`) in the same commit.
 
 - [ ] **Step 3: `_boolean_flag` reads the spec**
 
@@ -77,7 +77,8 @@ Change the body to `return flag in spec["booleans"]` and pass `spec` in at the c
 - [ ] **Step 4: Verify**
 
 `python3 -m unittest discover -s tests 2>&1 | tail -3` → `OK`; `ruff check litcli tests` clean;
-`python3 -m unittest tests.test_completions tests.test_citation tests.test_zotero_local -v` → PASS.
+`python3 -m unittest tests.test_completions tests.test_citation tests.test_zotero_collections
+tests.test_zotero_write -v` → PASS.
 
 - [ ] **Step 5: Commit**
 
