@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Render the per-backend index in ``docs/backends/README.md`` and its English twin.
+
+A guarded reader's gate and key shapes are read off its class, so the index cannot disagree
+with the code; every other backend's are read back from its own doc's two pinned lines, so the
+index cannot disagree with the docs either.
+"""
+
+from __future__ import annotations
+
+import argparse
+import pathlib
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from litcli import config  # noqa: E402
+from litcli.backends._gated import GatedBackend  # noqa: E402
+
+DOCS = ROOT / "docs" / "backends"
+HEADING = "# Backend reference (index)"
+SIBLING = {"README.md": "[English](README.en.md)", "README.en.md": "[中文](README.md)"}
+NO_GATE = ("none", "—")
+#: The only values a ``Gate:`` line may carry.
+GATES = frozenset({"cf", "waf", "anubis", "altcha", "ddos-guard", "browser", "none"})
+HEADER = ["| Backend | Gate | Key | Capability |", "|---|---|---|---|"]
+
+
+def _pinned(path: pathlib.Path) -> tuple[str, str] | None:
+    """A doc's two pinned lines, or ``None`` when either is missing or malformed."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if len(lines) < 2 or not lines[0].startswith("Gate: ") or not lines[1].startswith("Key: "):
+        return None
+    gate, key = lines[0].removeprefix("Gate: ").strip(), lines[1].removeprefix("Key: ").strip()
+    return (gate, key) if gate in GATES and key else None
+
+
+def facts(name: str) -> tuple[str, str]:
+    """The Gate and Key of one backend.
+
+    A guarded reader's class wins (a doc cannot disagree with the code); anything else is read
+    back from its own doc's two pinned lines. A doc not written yet, or malformed, reads as "no
+    gate" so the index stays renderable while the tree is filled in.
+    """
+    cls = config._registry()[name]
+    if issubclass(cls, GatedBackend):
+        return cls.GATE_KIND, cls.KEY_FORMS
+    path = DOCS / f"{name}.md"
+    return (_pinned(path) if path.is_file() else None) or NO_GATE
+
+
+def rows() -> list[str]:
+    """One markdown table row per registry entry, in registry order, after the header pair."""
+    out = list(HEADER)
+    for name, cls in config._registry().items():
+        gate, key = facts(name)
+        # ``capabilities`` is a property and none of its getters reads ``self``, so read it off
+        # the class instead of instantiating the backend.
+        capability = ",".join(sorted(cls.capabilities.fget(None)))
+        out.append(f"| `{name}` | {gate} | `{key}` | {capability} |")
+    return out
+
+
+def render(name: str) -> str:
+    return "\n".join([HEADING, "", SIBLING[name], "", *rows(), ""])
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--write", action="store_true",
+                        help="rewrite docs/backends/README.md and README.en.md")
+    args = parser.parse_args(argv)
+    if args.write:
+        DOCS.mkdir(parents=True, exist_ok=True)
+        for name in SIBLING:
+            (DOCS / name).write_text(render(name), encoding="utf-8")
+    else:
+        print("\n".join(rows()))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
