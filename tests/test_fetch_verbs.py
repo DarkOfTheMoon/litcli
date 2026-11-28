@@ -1,7 +1,8 @@
 """``fetch`` still understands the 0.1 grammar, which stale skill copies keep teaching.
 
-``fetch fulltext <doi>`` / ``fetch book <title>`` / ``--download`` used to be the only forms;
-letting them fail with a bare argparse usage costs the reader the whole command.
+``fetch fulltext <doi>`` / ``fetch book <title>`` used to be the only forms; letting them fail
+with a bare argparse usage costs the reader the whole command. The ``--download`` flag is gone
+on purpose, so it must fail loudly rather than be ignored.
 """
 import contextlib
 import io
@@ -21,9 +22,11 @@ URL = ("https://pdf.sciencedirectassets.com/271985/1-s2.0-S1270963819310983/am.p
 
 
 class ParseTest(unittest.TestCase):
-    def test_the_old_verb_and_flag_still_parse(self):
-        a = build_parser().parse_args(["fetch", "fulltext", "10.1/x", "--download"])
-        self.assertEqual((a.target, a.extra, a.download), ("fulltext", ["10.1/x"], True))
+    def test_the_old_verb_parses_and_the_old_flag_is_rejected(self):
+        a = build_parser().parse_args(["fetch", "fulltext", "10.1/x"])
+        self.assertEqual((a.target, a.extra), ("fulltext", ["10.1/x"]))
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            build_parser().parse_args(["fetch", "fulltext", "10.1/x", "--download"])
 
     def test_an_unquoted_title_parses(self):
         a = build_parser().parse_args(["fetch", "--book", "finite", "volume", "method"])

@@ -322,7 +322,7 @@ class ZlibraryBackend(Backend):
 
     It deliberately does NOT advertise ``attachment``: a Z-Library copy is an unevaluated
     external file, not a local-store attachment, so ``fetch`` should not treat it as
-    one. ``get_attachment`` is still implemented for ``fetch book --download``.
+    one. ``get_attachment`` is still implemented for ``fetch book``.
     """
 
     access = "public"  # public copies, not open-access licensed; the CLI labels hits by this.
