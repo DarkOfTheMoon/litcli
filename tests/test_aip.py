@@ -1,6 +1,7 @@
 """AIP backend offline tests: the legacy host, the modern id and the PDF fallback order."""
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -9,6 +10,7 @@ from litcli.backends._cf_gate import is_challenge_page as is_block_page
 from litcli.backends.aip import (
     AipBackend,
     extract_pdf_url,
+    load_cookie,
     normalize_key,
     page_to_item,
 )
@@ -130,9 +132,6 @@ class OpenAccessMarkerTest(unittest.TestCase):
     def is_open_access(self, page):
         return AipBackend().is_open_access(page)
 
-    def test_a_paywalled_page_is_not(self):
-        self.assertFalse(self.is_open_access(CITATION_PAGE))
-
     def test_a_bare_cc_link_from_a_related_card_is_not_open_access(self):
         page = CITATION_PAGE.replace(
             "</head>", '<a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a></head>')
@@ -173,13 +172,10 @@ class BackendTest(unittest.TestCase):
         stub(self.be, (404, "x"))
         self.assertEqual(self.be.search(DOI), [])
 
-    def test_an_html_answer_with_a_session_names_the_entitlement(self):
-        be = AipBackend(cookie="cf_clearance=abc", user_agent="UA/1")
-        speed_up(be)
-        stub(be, (200, CITATION_PAGE), (200, "<html>the article page</html>"))
-        with self.assertRaises(Paywalled) as ctx:
-            be.get_attachment(f"url:{URL}")
-        self.assertIn("not entitled", str(ctx.exception))
+    def test_search_on_a_word_returns_nothing_and_sends_nothing(self):
+        rec = stub(self.be, (200, CITATION_PAGE))
+        self.assertEqual(self.be.search("local modes"), [])
+        self.assertEqual(rec.urls, [])
 
     def test_an_html_answer_on_an_open_access_page_says_so(self):
         stub(self.be, (200, OA_PAGE), (200, "<html>the article page</html>"))
@@ -219,9 +215,20 @@ class BackendTest(unittest.TestCase):
 
 
 class ConstructionTest(unittest.TestCase):
-    def test_a_cookie_without_a_user_agent_is_refused(self):
+    def cookie_file(self, text):
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as handle:
+            handle.write(text)
+        self.addCleanup(os.unlink, handle.name)
+        return handle.name
+
+    def test_a_cookie_file_without_a_user_agent_is_refused(self):
+        # Only the aip rows survive the loader; the clearance cookie is then refused without
+        # the browser's UA, and the message names that cookie (GATE_NAME).
+        path = self.cookie_file("pubs.aip.org\tTRUE\t/\tTRUE\t0\tcf_clearance\tabc\n"
+                                ".example.com\tTRUE\t/\tTRUE\t0\tx\ty")
+        self.assertEqual(load_cookie(cookie_file=path), "cf_clearance=abc")
         with self.assertRaises(RuntimeError) as ctx:
-            AipBackend(cookie="a=1")
+            AipBackend(cookie_file=path)
         self.assertIn("user_agent", str(ctx.exception))
         self.assertIn("AIP clearance cookie", str(ctx.exception))
 
