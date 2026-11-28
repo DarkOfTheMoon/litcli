@@ -23,21 +23,29 @@ testable offline with a literal page snippet.
 """
 from __future__ import annotations
 
-import html as html_mod
-import json
 import re
 import urllib.parse
 from typing import ClassVar
 from urllib.parse import urlparse
 
-from ..errors import BadInput, NotFound, Paywalled
-from ..models import AcademicItem, extract_year, normalize_author_name
+from ..errors import BadInput
+from ..models import AcademicItem
 from ..transport import HttpError
-from ._cf_gate import load_cookie as _load_cookie
-from ._cf_gate import parse_cookie as _parse_cookie
-from ._gated import _DOI_RE, GatedBackend, _clean_doi, _title_from_tag
-from ._gated import _metas as _all_metas
-from ._gated import doi_from as _doi_from
+from ._cf_gate import load_cookie as _load_cookie, parse_cookie as _parse_cookie
+from ._gated import (
+    _DOI_RE,
+    GatedBackend,
+    _clean_doi,
+    _dc_fields,
+    _fields,
+    _ld_fields,
+    _ld_record,
+    _metas,
+    _title_from_tag,
+    _unescaped_when_safe,
+    doi_from,
+    hosts_match,
+)
 
 _SITE = "https://link.springer.com"
 
@@ -61,13 +69,6 @@ _COOKIE_HOSTS = ("link.springer.com", "www.nature.com", "springer.com", "nature.
 #: host-only too, so it gets no cookie there. Add it to both lists if it ever checks a session.
 _ALLOWED_HOSTS = ("springer.com", "springernature.com", "nature.com", "biomedcentral.com")
 
-#: ``springer:`` is the documented prefix; ``springer/`` is the ``source/key`` form the table
-#: prints, which a pasted key can carry.
-#: Repeatable: a pasted key may carry ``springer/`` *and* ``doi:`` (the ``source/key`` form the
-#: table prints prepends to a key that already says ``doi:``).
-_DOI_PREFIX_RE = re.compile(r"^(?:(?:https?://(?:dx\.)?doi\.org/|doi:\s*|springer[:\/]\s*)\s*)+", re.I)
-
-
 #: A page shape a DOI lives under. A journal article answers only on ``/article/``, a book
 #: chapter only on ``/chapter/`` and a reference-work entry only on ``/referenceworkentry/``;
 #: the other two 404. All three carry the same ``citation_*`` tags and ``citation_pdf_url``, so
@@ -86,10 +87,6 @@ _SUBPAGE_RE = re.compile(
     r"/(?:figures|tables|media|metrics|statistics|sections|supplementary-material|"
     r"supplementary-information|pdf|epdf|abs|meta|full|references|citedby)(?:/[^?#]*)?$", re.I)
 
-_LD_RE = re.compile(
-    r'<script\b[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', re.S | re.I)
-_TAG_RE = re.compile(r"<[^>]+>")
-_WS_RE = re.compile(r"\s+")
 #: A PDF anchor on the page (``href="/content/pdf/<DOI>.pdf"``). Related-article cards carry
 #: theirs too, hence the captured DOI.
 _PDF_HREF_RE = re.compile(
@@ -98,21 +95,7 @@ _PDF_HREF_RE = re.compile(
 _OA_MARKER = 'data-test="open-access"'
 
 
-def _unescaped_when_safe(url: str) -> str:
-    return html_mod.unescape((url or "").replace("\\/", "/")).strip()
-
-
-def _on_springer(url: str) -> bool:
-    host = (urlparse(url).hostname or "").lower()
-    return any(host == s or host.endswith("." + s) for s in _ALLOWED_HOSTS)
-
-
 # --- pure helpers (no network) ---
-
-def doi_from(key: str) -> str:
-    """Return a bare DOI from a DOI-shaped key (or the site's own prefix form), else ""."""
-    return _doi_from(key, prefix_re=_DOI_PREFIX_RE)
-
 
 def _trim_subpage(doi: str) -> str:
     """Drop a sub-page tail (``/figures/1``) from a captured DOI, when a DOI still remains."""
@@ -148,7 +131,6 @@ def normalize_key(key: str) -> str:
     return f"doi:{doi}"
 
 
-
 def is_open_access(page_html: str) -> bool:
     """True when the page badges the article as open access (its PDF needs no session)."""
     return _OA_MARKER in (page_html or "")
@@ -180,7 +162,7 @@ def extract_pdf_url(page_html: str, doi: str = "") -> str:
     text = page_html or ""
     want = (doi or "").lower().rstrip(".")
 
-    cite = _unescaped_when_safe((_metas(text).get("citation_pdf_url") or [""])[0])
+    cite = _unescaped_when_safe((_metas(text, keep=None).get("citation_pdf_url") or [""])[0])
     raw = ""
     if cite and (not want or not _link_doi(cite) or _link_doi(cite) == want):
         raw = cite
@@ -195,141 +177,19 @@ def extract_pdf_url(page_html: str, doi: str = "") -> str:
         raw = "https:" + raw
     elif raw.startswith("/"):
         raw = _SITE + raw
-    if not _on_springer(raw):
+    if not hosts_match(raw, _ALLOWED_HOSTS):
         host = urlparse(raw).hostname or raw
         raise RuntimeError(f"[springer] PDF link is not on a Springer Nature host: {host}")
     return raw
 
 
-def _text(value) -> str:
-    """Strip tags/entities and collapse whitespace."""
-    return _WS_RE.sub(" ", html_mod.unescape(_TAG_RE.sub(" ", str(value or "")))).strip()
-
-
-def _as_list(value) -> list:
-    if value is None:
-        return []
-    return value if isinstance(value, list) else [value]
-
-
-def _metas(page_html: str) -> dict[str, list[str]]:
-    """Collect every ``<meta name=… content=…>`` pair (this parser reads non-item names too)."""
-    return _all_metas(page_html, keep=None)
-
-
-def _record_doi(rec: dict) -> str:
-    """The bare DOI a JSON-LD record names, or ""."""
-    for cand in _as_list(rec.get("identifier")):
-        if isinstance(cand, dict):
-            cand = cand.get("value")
-        doi = doi_from(str(cand or ""))
-        if doi:
-            return doi
-    return ""
-
-
-def _json_ld(page_html: str, want: str = ""):
-    """The best scholarly JSON-LD record: one naming ``want`` if there is one, else the first."""
-    fallback = {}
-    for blob in _LD_RE.findall(page_html or ""):
-        try:
-            data = json.loads(blob)
-        except (ValueError, TypeError):
-            continue
-        for rec in _as_list(data):
-            if not isinstance(rec, dict):
-                continue
-            kinds = " ".join(str(t) for t in _as_list(rec.get("@type"))).lower()
-            if not ("article" in kinds or "chapter" in kinds):
-                continue
-            if want and _record_doi(rec).lower().rstrip(".") == want:
-                return rec
-            fallback = fallback or rec
-    return fallback
-
-
-def _pages(first: str, last: str, single: str) -> str:
-    first, last, single = first.strip(), last.strip(), single.strip()
-    if first and last and last != first:
-        return f"{first}-{last}"
-    return first or single
-
-
-def _creators_from_ld(rec: dict) -> list[dict[str, str]]:
-    creators = []
-    for author in _as_list(rec.get("author")):
-        if isinstance(author, dict):
-            name = _text(author.get("name"))
-            if name:
-                creators.append(normalize_author_name(name))
-        elif isinstance(author, str) and author.strip():
-            creators.append(normalize_author_name(author))
-    return creators
-
-
-def _ld_fields(rec: dict) -> dict:
-    part = rec.get("isPartOf") if isinstance(rec.get("isPartOf"), dict) else {}
-    publisher = rec.get("publisher")
-    return {
-        "title": _text(rec.get("headline") or rec.get("name")),
-        "creators": _creators_from_ld(rec),
-        "abstract": _text(rec.get("description") or rec.get("abstract")),
-        "doi": _record_doi(rec),
-        "container": _text(part.get("name")),
-        "volume": _text(part.get("volumeNumber")),
-        "issue": _text(part.get("issueNumber")),
-        "page": _pages(str(rec.get("pageStart") or ""), str(rec.get("pageEnd") or ""), ""),
-        "publisher": _text(publisher.get("name") if isinstance(publisher, dict) else publisher),
-        "year": extract_year(str(rec.get("datePublished") or "")),
-    }
-
-
 def _meta_fields(metas: dict[str, list[str]]) -> dict:
-    def first(*names: str) -> str:
-        for name in names:
-            values = metas.get(name) or []
-            if values and values[0].strip():
-                return values[0]
-        return ""
-
-    return {
-        "title": _text(first("citation_title")),
-        "creators": [normalize_author_name(a) for a in metas.get("citation_author") or []
-                     if a.strip()],
-        "abstract": _text(first("citation_abstract")),
-        "doi": doi_from(first("citation_doi")),
-        "container": _text(first("citation_journal_title", "citation_container_title",
-                                 "citation_series_title")),
-        "volume": _text(first("citation_volume")),
-        "issue": _text(first("citation_issue")),
-        "page": _pages(first("citation_firstpage"), first("citation_lastpage"),
-                       first("citation_pages", "citation_page")),
-        "publisher": _text(first("citation_publisher")),
-        "year": extract_year(first("citation_publication_date", "citation_date")),
-    }
-
-
-def _dc_fields(metas: dict[str, list[str]]) -> dict:
-    def first(*names: str) -> str:
-        for name in names:
-            values = metas.get(name) or []
-            if values and values[0].strip():
-                return values[0]
-        return ""
-
-    return {
-        "title": _text(first("dc.title")),
-        "creators": [normalize_author_name(a) for a in metas.get("dc.creator") or []
-                     if a.strip()],
-        "abstract": _text(first("dc.description")),
-        "doi": doi_from(first("dc.identifier")),
-        "container": _text(first("dc.source")),
-        "volume": "",
-        "issue": "",
-        "page": "",
-        "publisher": _text(first("dc.publisher")),
-        "year": extract_year(first("dc.date")),
-    }
+    # Per arm: the field names this platform prints, and its creator form — the shared reader
+    # widened, not re-written. The record's own fields come from the shared ``_ld_fields``;
+    # this is the meta fallback beside it.
+    return _fields(metas, csl_creators=True,
+                   extra={"container": ("citation_container_title", "citation_series_title"),
+                          "page": ("citation_page",)})
 
 
 def page_to_item(page_html: str, key: str) -> AcademicItem:
@@ -338,13 +198,13 @@ def page_to_item(page_html: str, key: str) -> AcademicItem:
     The last resort is the ``<title>`` tag: better a title than an unparseable page.
     """
     doi = doi_from(key.split(":", 1)[1]) if key.lower().startswith("doi:") else doi_from(key)
-    metas = _metas(page_html)
+    metas = _metas(page_html, keep=None)  # this parser reads non-item names too
     fields = _meta_fields(metas)
     from_ld = False
     if not fields["title"] or not fields["creators"]:
         # Fill the gaps only: a page can carry a title but no authors, or the reverse, and the
         # JSON-LD record may hold exactly what the meta tags lack.
-        ld = _ld_fields(_json_ld(page_html, doi.lower().rstrip(".")))
+        ld = _ld_fields(_ld_record(page_html, doi.lower().rstrip(".")))
         from_ld = bool(ld["title"] or ld["creators"])
         for name, value in ld.items():
             if value and not fields[name]:
@@ -430,7 +290,13 @@ class SpringerBackend(GatedBackend):
         """SpringerLink badges the article instead of carrying a licence block."""
         return is_open_access(page_html)
 
-    def _page(self, doi: str) -> tuple[str, str]:
+    def extract_pdf_url(self, page_html: str, doi: str = "", want_id: str = "") -> str:
+        """Replaces the inherited constant-driven hook: this site builds its own links (relative
+        ones included) and a PDF may legitimately sit on a Nature/BMC host, so the module parser
+        decides instead of the shared ``SITE``/``PDF_PATH_RE`` pair the class does not carry."""
+        return extract_pdf_url(page_html, doi)
+
+    def _page(self, normalized: str) -> tuple[str, str]:
         """Fetch the item page as ``(html, url)``, turning a gate into one clear error.
 
         Replaces the inherited ``_page`` because the DOI's page kind is not derivable from the
@@ -440,7 +306,8 @@ class SpringerBackend(GatedBackend):
         ``idp.springer.com``, which sets the identity cookie and sends the client back; the
         shared cookie jar carries it, so the hop is transparent.
         """
-        hit = self._memo.get(doi)
+        doi = self._ident(normalized)
+        hit = self._memo.get(normalized)
         if hit is not None:
             return hit
         quoted = urllib.parse.quote(doi, safe="/")
@@ -455,7 +322,7 @@ class SpringerBackend(GatedBackend):
                     missing = missing or e
                     continue
                 raise
-            self._memo[doi] = (body, url)
+            self._memo[normalized] = (body, url)
             return body, url
         if missing is not None:  # every kind 404ed: the caller turns this into NotFound
             raise missing
@@ -470,14 +337,12 @@ class SpringerBackend(GatedBackend):
         or reference-work entry is not a journal article). A 404 is turned into
         :class:`NotFound` so a search treating the key as a candidate yields nothing.
         """
-        doi = normalize_key(key)[4:]
+        normalized = normalize_key(key)
         try:
-            body, url = self._page(doi)
+            body, url = self._page(normalized)
         except HttpError as e:
-            if e.status == 404:
-                raise NotFound(f"[{self.name}] no such SpringerLink item: doi:{doi}") from e
-            raise
-        item = page_to_item(body, f"doi:{doi}")
+            self._no_such_item(key, e)
+        item = page_to_item(body, normalized)
         item.url = url  # a chapter answers on /chapter/, not the /article/ default
         if "/chapter/" in url or "/referenceworkentry/" in url:
             item.item_type = "chapter"  # a book chapter / encyclopedia entry, not a journal article
@@ -488,7 +353,7 @@ class SpringerBackend(GatedBackend):
     def _pdf_link(self, body: str, item: AcademicItem, landed: str) -> str:
         # The key's DOI, not the page's ``citation_doi`` (a related card's may be parsed in).
         try:
-            return extract_pdf_url(body, _doi_from(item.key))
+            return extract_pdf_url(body, doi_from(item.key))
         except RuntimeError:  # an odd host must not cost the metadata
             return ""
 
@@ -513,15 +378,10 @@ class SpringerBackend(GatedBackend):
             return False
         return bool(value)
 
-    def get_attachment(self, key: str) -> bytes:
-        """Download the article PDF (an entitled session, or open access, serves it)."""
-        doi = normalize_key(key)[4:]
-        page, landed = self._page(doi)
-        url = extract_pdf_url(page, doi)
-        if not url:
-            raise Paywalled(
-                f"[{self.name}] the article page carries no PDF link for doi:{doi}")
-        return self._gated_download(url, page, landed)
+    def _no_pdf_msg(self, landed: str) -> str:
+        doi = doi_from(landed)
+        return (f"[{self.name}] the article page carries no PDF link"
+                + (f" for doi:{doi}" if doi else f": {landed}"))
 
     def _refusal_reason(self, page: str, landed: str, response) -> str:
         """Why the PDF endpoint answered HTML: the institution token is Springer's own state."""

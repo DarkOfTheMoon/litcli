@@ -313,6 +313,22 @@ class SpringerBackendTest(unittest.TestCase):
         self.assertEqual(rec.urls[1], PDF)
         self.assertEqual(rec.requests[1].headers.get("accept"), "application/pdf")
 
+    def test_get_attachment_follows_an_anchor_when_the_page_carries_no_citation_pdf_url(self):
+        # The download goes through the class method, not the module function: an anchor-only
+        # page used to be reported as carrying no PDF at all.
+        page = CITATION_PAGE.replace(f'<meta name="citation_pdf_url" content="{PDF}">',
+                                    f'<a href="/content/pdf/{DOI}.pdf">PDF</a>')
+        rec = stub(self.be, (200, page), (200, b"%PDF-1.7 bytes"))
+        self.assertTrue(self.be.get_attachment(DOI).startswith(b"%PDF"))
+        self.assertEqual(rec.urls[1], PDF)
+
+    def test_get_attachment_resolves_a_relative_citation_pdf_url(self):
+        # A relative link needs the site; the inherited method carries no ``SITE``.
+        page = CITATION_PAGE.replace(f'content="{PDF}"', f'content="/content/pdf/{DOI}.pdf"')
+        rec = stub(self.be, (200, page), (200, b"%PDF-1.7 bytes"))
+        self.be.get_attachment(DOI)
+        self.assertEqual(rec.urls[1], PDF)
+
     def test_get_attachment_without_a_pdf_link_raises(self):
         stub(self.be, (200, JSONLD_PAGE))
         with self.assertRaises(Exception) as ctx:

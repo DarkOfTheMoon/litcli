@@ -134,6 +134,11 @@ class PageToItemTest(unittest.TestCase):
         self.assertEqual(item.title, "Tag Title")
 
     def test_a_chapter_url_is_typed_chapter(self):
+        # Through the method: ``get`` calls ``self.item_type``, so the module partial's own
+        # default never runs on the real path.
+        be = CambridgeBackend()
+        self.assertEqual(be.item_type(CHAPTER_URL), "chapter")
+        self.assertEqual(be.item_type(URL), "article")
         self.assertEqual(page_to_item(CHAPTER_PAGE, "url:x", CHAPTER_URL).item_type, "chapter")
 
     def test_the_page_doi_wins_over_the_key(self):
@@ -205,6 +210,11 @@ class BackendTest(unittest.TestCase):
         stub(self.be, (200, DC_PAGE))
         self.assertEqual(self.be.get(f"url:{URL}").attachments, [])
 
+    def test_get_types_a_books_url_as_a_chapter(self):
+        # End to end: what ``fetch`` stores for a book chapter must not read as an article.
+        stub(self.be, (200, CHAPTER_PAGE))
+        self.assertEqual(self.be.get(f"url:{CHAPTER_URL}").item_type, "chapter")
+
     def test_a_challenge_page_becomes_the_gate_message(self):
         # Cambridge serves no Cloudflare challenge today, yet the message still pairs the cookie
         # with the browser's own user agent.
@@ -237,6 +247,13 @@ class BackendTest(unittest.TestCase):
         with self.assertRaises(Paywalled) as ctx:
             self.sessioned.get_attachment(f"url:{ABS_URL}")
         self.assertIn("not entitled", str(ctx.exception))
+
+    def test_an_html_answer_on_a_full_page_names_the_generic_refusal(self):
+        # A full page is not the /abs/ short page, so the /abs/ wording would be a lie.
+        stub(self.sessioned, (200, CITATION_PAGE), (200, "<html>the article page</html>"))
+        with self.assertRaises(Paywalled) as ctx:
+            self.sessioned.get_attachment(f"url:{URL}")
+        self.assertIn("instead of the PDF", str(ctx.exception))
 
     def test_a_doi_that_redirects_to_the_abs_page_names_the_entitlement_too(self):
         # The real paywalled path: the DOI itself lands on /abs/, which is what is judged.

@@ -1,10 +1,8 @@
 """The ten guarded publisher readers, driven from one site table.
 
 They share :mod:`litcli.backends._gated`; each test asserts the facts a subclass supplies (key
-shapes, PDF path, gate wording) over the shared behaviour.
-
-IEEE is the eleventh reader, not a table row: its identity is an arnumber in the URL, so its
-cases live in :class:`IeeeTest`.
+shapes, PDF path, gate wording) over the shared behaviour. IEEE is no table row (its identity is
+an arnumber in the URL), so its cases live in :class:`IeeeTest`, below.
 """
 import os
 import sys
@@ -27,18 +25,20 @@ LICENCE = ('<div class="creative-commons__description">This is an Open Access ar
 class Site:
     """One publisher's facts: module, backend class, keys and pages."""
 
-    #: The id the anchor names where no regex reads it off the URL (AIP/Cambridge read theirs off
-    #: the modern path: the article id, not the trailing PDF-file number).
+    #: The id the anchor names where no regex reads it off the URL (AIP/Cambridge read theirs
+    #: off the modern path: the article id, not the PDF-file number).
     _ITEM_ID: ClassVar[dict] = {"sciencedirect": "S0263822319309574"}
     _NO_SESSION: ClassVar[dict] = {"springer": "no institution token"}
     #: The phrase it uses when a session is configured but the site is not entitled.
     _NOT_ENTITLED: ClassVar[dict] = {"springer": "was not accepted",
-                                     "cambridge": "instead of the PDF",
                                      "sciencedirect": "second ScienceDirect acceptance gate"}
     _SESSION_COOKIE: ClassVar[dict] = {"springer": "sim-inst-token=abc"}
-    #: The documented bare-prefix form the bad-key message must spell out.
-    _PREFIX_FORM: ClassVar[dict] = {"sciencedirect": "PII"}
-    #: The page's own open-access badge (SpringerLink marks it with a data attribute instead).
+    #: The literal form each "bare prefix is not a key" message must spell out; the empty key
+    #: lives in ``test_gated_keys``.
+    _PREFIX_FORM: ClassVar[dict] = {n: f"{n}:<DOI>" for n in (
+        "acm", "aiaa", "aip", "aps", "cambridge", "iop", "springer", "tandf", "wiley")} \
+        | {"sciencedirect": "PII"}
+    #: The page's own open-access badge (SpringerLink uses a data attribute instead).
     _BADGE: ClassVar[dict] = {"springer": '<span data-test="open-access">OA</span>'}
 
     def __init__(self, name, module, backend, doi, page_url, pdf_url, modern_url=None):
@@ -181,70 +181,59 @@ SITES = (
 
 #: The WAF page the site answers a JS-less client (empty body, 202 in the real response).
 WAF_PAGE = '<html><head><script>window.gokuProps = {"key":"x"};</script></head></html>'
-#: The same gate from F5's traffic shield, served *instead of* the page with a 200 (Xplore).
+#: The same gate from F5's shield, served instead of the page with a 200 (Xplore).
 TSPD_PAGE = ("<html><APM_DO_NOT_TOUCH>\n<script src=\"/TSPD/0807dc11?type=9\"></script>"
              "<head><title>Ieee title | IEEE Journals</title></head><body></body></html>")
 BLOCK_PAGE = "<html><head><title>Just a moment...</title></head></html>"
 
 
 class KeyShapeTest(unittest.TestCase):
-    def test_a_doi_normalizes(self):
+    def test_the_doi_forms_normalize(self):
         for s in SITES:
             with self.subTest(s.name):
                 self.assertEqual(s.module.normalize_key(s.doi), f"doi:{s.doi}")
-
-    def test_the_prefixed_and_source_forms_normalize(self):
-        for s in SITES:
-            with self.subTest(s.name):
                 self.assertEqual(s.module.normalize_key(f"{s.name}:{s.doi}"), f"doi:{s.doi}")
                 self.assertEqual(s.module.normalize_key(f"{s.name}/{s.doi}"), f"doi:{s.doi}")
+        self.assertEqual(acm.normalize_key("https://dl.acm.org/doi/fullHtml/10.1145/3290605.3300233"),
+                         "doi:10.1145/3290605.3300233")
 
     def test_an_item_url_yields_its_identifier(self):
         # Most URLs embed the DOI; Cambridge/ScienceDirect name an id or a PII instead.
         for s in SITES:
             with self.subTest(s.name):
                 self.assertEqual(s.module.normalize_key(s.page_url), s.url_key)
-
-    def test_a_page_path_carrying_an_internal_id_stays_a_url(self):
-        # AIP's modern path carries a numeric id, not the DOI; the page promotes it later.
-        (s,) = [s for s in SITES if s.modern_url]
-        self.assertEqual(s.name, "aip")  # the only carrier: the loop below never empties
+                with self.assertRaises(BadInput):
+                    s.module.normalize_key("https://example.org/x")
+        (s,) = [s for s in SITES if s.modern_url]  # AIP's id is not the DOI: it stays a URL
         self.assertEqual(s.module.normalize_key(s.modern_url), f"url:{s.modern_url}")
 
     def test_a_bare_prefix_reports_the_documented_forms(self):
+        # AIP's own wording is spelled out; the other rows would just echo constants.
+        self.assertEqual((aip.AipBackend.SITE_NAME, aip.AipBackend.KEY_FORMS),
+                         ("AIP Publishing", "a DOI, aip:<DOI> or AIP article URL"))
         for s in SITES:
             with self.subTest(s.name):
                 with self.assertRaises(BadInput) as ctx:
                     s.module.normalize_key(f"{s.name}:")
                 self.assertIn(f"[{s.name}]", str(ctx.exception))
-                self.assertIn(s._PREFIX_FORM.get(s.name, f"{s.name}:<DOI>"), str(ctx.exception))
+                self.assertIn(s._PREFIX_FORM[s.name], str(ctx.exception))
 
     def test_a_pasted_tail_is_not_part_of_the_key(self):
-        # A pasted separator or query must not end up percent-encoded into the ``doi.org`` URL.
+        # A pasted tail must not reach the key: a ``url:`` key keeps separator and query, every
+        # row drops the fragment.
         for s in SITES:
             with self.subTest(s.name):
                 kept = f"url:{s.page_url}/" if s.url_key.startswith("url:") else s.url_key
                 self.assertEqual(s.module.normalize_key(s.page_url + "/"), kept)
-                self.assertEqual(s.module.normalize_key(s.doi + ","), f"doi:{s.doi}")
-                self.assertEqual(s.module.normalize_key(s.doi + "?download=true"), f"doi:{s.doi}")
-                kept = f"url:{s.page_url}?download=true" if s.url_key.startswith("url:") \
-                    else s.url_key
+                kept = f"url:{s.page_url}?download=true" if s.url_key.startswith("url:") else s.url_key
                 self.assertEqual(s.module.normalize_key(s.page_url + "?download=true"), kept)
-
-    def test_another_sites_url_is_rejected(self):
-        for s in SITES:
-            with self.subTest(s.name), self.assertRaises(BadInput):
-                s.module.normalize_key("https://example.org/x")
-
-    def test_a_fragment_or_a_bracket_does_not_join_the_doi(self):
-        for s in SITES:
-            with self.subTest(s.name):
-                for tail in ("#sec2", "}"):
+                self.assertEqual(s.module.normalize_key(s.page_url + "#sec2"), s.url_key)
+                for tail in (",", "?download=true", "#sec2", "}"):
                     self.assertEqual(s.module.normalize_key(s.doi + tail), f"doi:{s.doi}")
                 self.assertEqual(s.module.normalize_key("(" + s.doi + ")"), f"doi:{s.doi}")
 
     def test_a_percent_encoded_doi_in_the_path_is_decoded(self):
-        # The TDM API and some links write the DOI slash as ``%2F``: it must not stay encoded.
+        # Some links write the DOI slash as ``%2F``: it must not stay encoded.
         for s in SITES:
             with self.subTest(s.name):
                 encoded = s.doi.replace("/", "%2F", 1)
@@ -252,11 +241,6 @@ class KeyShapeTest(unittest.TestCase):
                     self.assertEqual(s.module.normalize_key(s.page_url.replace(s.doi, encoded)),
                                      s.url_key)
                 self.assertEqual(s.module.normalize_key(encoded), f"doi:{s.doi}")
-
-    def test_acm_full_html_url_yields_its_doi(self):
-        self.assertEqual(
-            acm.normalize_key("https://dl.acm.org/doi/fullHtml/10.1145/3290605.3300233"),
-            "doi:10.1145/3290605.3300233")
 
 
 class PageParseTest(unittest.TestCase):
@@ -273,8 +257,8 @@ class PageParseTest(unittest.TestCase):
                 self.assertEqual(s.to_item(s.page(dc=True), s.url_key).title, f"{s.name} dc title")
 
     def test_a_trailing_separator_on_the_meta_doi_is_dropped(self):
-        page = ('<meta name="citation_title" content="t">'
-                '<meta name="citation_doi" content="10.1145/3290605.3300233/">')
+        page = ('<meta name="citation_title" content="t"><meta name="citation_doi" '
+                'content="10.1145/3290605.3300233/">')
         self.assertEqual(acm.page_to_item(page, "url:x").doi, "10.1145/3290605.3300233")
 
     def test_an_off_host_pdf_link_raises(self):
@@ -285,7 +269,7 @@ class PageParseTest(unittest.TestCase):
                     s.pdf(page)
 
     def test_a_pdf_landing_without_a_doi_is_an_item(self):
-        # No page to parse a title off and no DOI: the URL itself is the identity, and parses.
+        # No title and no DOI: the URL is the identity, and parses.
         url = "https://dl.acm.org/asset/12345.pdf"
         be = acm.AcmBackend()
         speed_up(be)
@@ -294,7 +278,7 @@ class PageParseTest(unittest.TestCase):
         self.assertEqual((item.key, item.doi, item.title), (f"url:{url}", "", ""))
 
     def test_an_apostrophe_inside_a_meta_value_is_content(self):
-        # The value must end at the quote that opened it: an apostrophe is not the delimiter.
+        # The value ends at the quote that opened it: an apostrophe is no delimiter.
         page = ('<meta name="citation_title" content="On Schrödinger\'s cat">'
                 '<meta name="citation_author" content="O\'Brien, Kate">')
         item = acm.page_to_item(page, "url:x")
@@ -314,14 +298,14 @@ class PageParseTest(unittest.TestCase):
         self.assertEqual(aip.page_to_item(page, "url:x").title, "A study | Part 2")
 
     def test_a_card_whose_doi_extends_this_one_does_not_win(self):
-        # A dot and more digits after the match mean "inside a longer DOI", not "this item".
+        # A dot and more digits mean "inside a longer DOI", not "this item".
         page = ('<a href="/doi/pdf/10.1145/3290605.3300233">card</a>'
                 '<a href="/doi/pdf/10.1145/3290605">this</a>')
         self.assertEqual(acm.extract_pdf_url(page, "10.1145/3290605"),
                          "https://dl.acm.org/doi/pdf/10.1145/3290605")
 
     def test_a_sibling_cards_pdf_anchor_is_not_taken(self):
-        # Only this item's own id may win; the weak readers fall back to the card's anchor alone.
+        # Only this item's id may win; weak readers fall back to the card's anchor.
         for s in SITES:
             with self.subTest(s.name):
                 card = f'<a href="{s.anchor(s.suffix_url)}">other</a>'
@@ -331,14 +315,28 @@ class PageParseTest(unittest.TestCase):
                                                                  "wiley") else "")
                 self.assertEqual(s.pdf(card + own), s.pdf_url)
 
+    def test_the_article_id_not_the_pdf_file_number_names_the_item(self):
+        # The card keeps the PDF-file number and differs in the id: a file-number needle loses.
+
+        file_no = {"aip": "12345678", "cambridge": "S0022112021000871"}
+        picked = [s for s in SITES if s.name in file_no]
+        self.assertEqual([s.name for s in picked], ["aip", "cambridge"])
+        for s in picked:
+            with self.subTest(s.name):
+                card = s.pdf_url.replace(s.item_id, "9" * 8)
+                self.assertTrue(file_no[s.name] in card and s.item_id not in card)
+                links = f'<a href="{card}">other</a><a href="{s.pdf_url}">own</a>'
+                self.assertEqual(s.pdf(links), s.pdf_url)
+
 
 class OpenAccessMarkerTest(unittest.TestCase):
     """The licence block is the marker — its class alone is carried by related cards too."""
 
-    def test_the_licence_block_is_open_access(self):
+    def test_the_licence_block_and_each_sites_badge_are_open_access(self):
         for s in SITES:
             with self.subTest(s.name):
                 self.assertTrue(s.is_oa(s.page(oa=True)))
+                self.assertTrue(s.is_oa(s.badge))
 
     def test_what_is_not_open_access_stays_unmarked(self):
         for s in SITES:
@@ -347,12 +345,6 @@ class OpenAccessMarkerTest(unittest.TestCase):
                 self.assertFalse(s.is_oa(card))
                 # The nav says "Open Access" on every page, paywalled ones included.
                 self.assertFalse(s.is_oa("<nav><a href=/oa>Open Access</a></nav>"))
-
-    def test_the_site_badge_class_is_open_access_everywhere(self):
-        # Each reader must accept its own badge (class or SpringerLink's data attribute).
-        for s in SITES:
-            with self.subTest(s.name):
-                self.assertTrue(s.is_oa(s.badge))
 
 
 class BackendTest(unittest.TestCase):
@@ -455,9 +447,10 @@ class BackendTest(unittest.TestCase):
 
     def test_a_sign_in_page_is_not_accepted_as_the_item(self):
         # A sign-in wall answered with a 200 must not become an item titled "Sign in to …".
+        # ScienceDirect's ``get`` override is covered in ``test_sciencedirect``.
         page = ('<html><head><title>Sign in</title></head>'
                 '<body><a href="/signin">Sign in</a></body></html>')
-        for s in SITES:
+        for s in (s for s in SITES if s.not_in("sciencedirect")):
             with self.subTest(s.name):
                 be, _ = self.land(s, page=page)
                 with self.assertRaisesRegex(BotWall, "sign-in page"):
@@ -471,7 +464,7 @@ class BackendTest(unittest.TestCase):
                 self.assertEqual(be.get(s.doi).title, f"{s.name} title")
 
     def test_a_doi_landing_elsewhere_is_not_found(self):
-        # The readers that check the landing refuse it; SpringerLink/Wiley still parse the page.
+        # Landing-checking readers refuse it; SpringerLink/Wiley still parse the page.
         for s in SITES:
             with self.subTest(s.name):
                 be = self.make(s)
@@ -507,7 +500,8 @@ class BackendTest(unittest.TestCase):
                     be.get_attachment(s.doi)
 
     def test_an_html_answer_with_a_session_names_the_entitlement(self):
-        for s in SITES:
+        # Cambridge's own wording is covered verbatim in ``test_cambridge``.
+        for s in (s for s in SITES if s.not_in("cambridge")):
             with self.subTest(s.name):
                 be = s.backend(cookie=s.session_cookie, user_agent="UA/1")
                 speed_up(be)
@@ -525,7 +519,7 @@ class BackendTest(unittest.TestCase):
                     be.get_attachment(s.doi)
 
     def test_an_answer_that_is_no_pdf_names_the_gate(self):
-        # A gate is served with a 403 or (Cloudflare) a 200; the refused download is the wall.
+        # A gate is served as a 403 or a 200; the refused download is the wall.
         for s in SITES:
             for status in (403, 200):
                 with self.subTest(s.name, status=status):
@@ -534,7 +528,7 @@ class BackendTest(unittest.TestCase):
                         be.get_attachment(s.doi)
 
     def test_the_cookie_reaches_the_hop_after_the_doi_org_redirect(self):
-        # httpx rebuilds the cookie from the jar on a redirect: only the publisher hop carries it.
+        # httpx rebuilds the cookie on a redirect: only the publisher hop carries it.
         for s in SITES:
             with self.subTest(s.name):
                 be = s.backend(cookie="cf_clearance=abc", user_agent="Mozilla/5.0 Mine")
@@ -546,32 +540,19 @@ class BackendTest(unittest.TestCase):
                                  else ["cf_clearance=abc"] * 2)
 
     def test_the_seed_hosts_are_the_exact_site_hosts(self):
-        # A parent-zone entry would send the cookie twice; a separate host must survive it.
+        # One host each: a parent zone would send the cookie twice. Multi-host sites follow.
+        exact = {"aip": ["pubs.aip.org", "scitation.org"],
+                 "sciencedirect": ["www.sciencedirect.com", "linkinghub.elsevier.com"],
+                 "springer": ["link.springer.com", "www.nature.com", "biomedcentral.com"]}
         for s in SITES:
             with self.subTest(s.name):
                 site_host = urlparse(s.backend.SITE or s.page_url).hostname
                 be = s.backend(cookie="cf_clearance=abc", user_agent="Mozilla/5.0 Mine")
                 self.assertIn(site_host, s.backend.COOKIE_HOSTS)
-                if s.name in ("aip", "sciencedirect", "springer"):  # exact sets pinned below
-                    continue
-                self.assertEqual(be.seed_hosts, (site_host,))
-                for host in be.seed_hosts:  # no seed is a parent zone of another seed
-                    self.assertFalse(any(host != other and host.endswith("." + other)
-                                         for other in be.seed_hosts))
-
-    def test_a_multi_host_site_keeps_its_separate_hosts_only(self):
-        expected = {aip.AipBackend: {"pubs.aip.org", "scitation.org"},
-                    sciencedirect.ScienceDirectBackend: {"www.sciencedirect.com",
-                                                         "linkinghub.elsevier.com"},
-                    springer.SpringerBackend: {"link.springer.com", "www.nature.com",
-                                               "biomedcentral.com"}}
-        for cls, hosts in expected.items():
-            with self.subTest(cls.__name__):
-                be = cls(cookie="cf_clearance=abc", user_agent="Mozilla/5.0 Mine")
-                self.assertEqual(set(be.seed_hosts), hosts)
+                self.assertEqual(sorted(be.seed_hosts), sorted(exact.get(s.name, [site_host])))
 
     def test_only_the_sites_own_cookie_rows_are_kept(self):
-        # The foreign row is well-formed (a malformed one would be dropped for shape, not host).
+        # The foreign row is well-formed (a malformed one would be dropped for shape).
         for s in SITES:
             with self.subTest(s.name):
                 raw = (f"{s.backend.COOKIE_HOSTS[0]}\tTRUE\t/\tTRUE\t0\tcf_clearance\tabc\n"
@@ -579,11 +560,11 @@ class BackendTest(unittest.TestCase):
                 self.assertEqual(s.module.parse_cookie(raw), {"cf_clearance": "abc"})
 
     def test_the_host_is_matched_on_a_label_boundary(self):
-        # ``evilacm.org`` also contains ``acm.org``, as a substring but not as a label.
+        # ``evilacm.org`` contains ``acm.org`` as a substring, not as a label.
         self.assertEqual(acm.parse_cookie("evilacm.org\tTRUE\t/\tTRUE\t0\tcf_clearance\tx"), {})
 
     def test_a_httponly_marker_row_is_a_cookie_not_a_comment(self):
-        # A browser export marks HttpOnly cookies with the prefix; a bare ``k=v`` after it too.
+        # A browser export marks HttpOnly cookies with the prefix; a bare ``k=v`` after it.
         raw = ("# Netscape HTTP Cookie File\n"
                "#HttpOnly_.acm.org\tTRUE\t/\tTRUE\t0\tcf_clearance\tabc")
         for text, cookie in ((raw, {"cf_clearance": "abc"}),
@@ -626,8 +607,6 @@ class IopPathTest(unittest.TestCase):
 
 
 class IeeeTest(unittest.TestCase):
-    """IEEE Xplore: an AWS WAF challenge and an arnumber URL instead of a DOI path."""
-
     URL = "https://ieeexplore.ieee.org/document/11682754/"
 
     def page(self, pdf=True):
@@ -678,7 +657,8 @@ class IeeeTest(unittest.TestCase):
         self.assertEqual(ieee.load_cookie("cf_clearance=abc"), "cf_clearance=abc")
         with self.assertRaisesRegex(RuntimeError, r"\[ieee\]"):
             ieee.load_cookie("", "/nonexistent/x")
-        self.assertEqual(ieee.page_to_item(self.page(), f"url:{self.URL}", self.URL).title, "Ieee title")
+        self.assertEqual(ieee.page_to_item(self.page(), f"url:{self.URL}", self.URL).title,
+                         "Ieee title")
 
     def test_the_nav_wording_alone_is_not_open_access_but_the_badge_is(self):
         # Xplore's nav and footer say "Open Access" on every page, paywalled ones included.
@@ -715,21 +695,23 @@ class IeeeTest(unittest.TestCase):
     def test_the_arnumber_is_read_out_of_either_url_shape(self):
         be = self.make()
         self.assertEqual(be.item_id(self.URL), "11682754")
-        self.assertEqual(be.item_id("https://ieeexplore.ieee.org/stamp/stamp.jsp"
-                                    "?tp=&arnumber=11682754"), "11682754")
+        self.assertEqual(
+            be.item_id("https://ieeexplore.ieee.org/stamp/stamp.jsp?tp=&arnumber=11682754"),
+            "11682754")
 
     def test_a_login_redirect_is_reported_as_the_entitlement(self):
         be = ieee.IeeeBackend(cookie="aws-waf-token=abc", user_agent="UA/1")
         speed_up(be)
         stub(be, (200, self.page()),
-             (302, "", {"location": "https://ieeexplore.ieee.org/Xplore/login.jsp?authDecision=-203"}),
+             (302, "", {"location":
+                        "https://ieeexplore.ieee.org/Xplore/login.jsp?authDecision=-203"}),
              (200, "<html>login</html>"))
         with self.assertRaisesRegex(Paywalled, "login page"):
             be.get_attachment(self.URL)
 
     def test_a_promoted_url_key_shares_the_memo(self):
         be = self.make()
-        pdf = ("https://ieeexplore.ieee.org/stampPDF/getPDF.jsp?tp=&arnumber=11682754")
+        pdf = "https://ieeexplore.ieee.org/stampPDF/getPDF.jsp?tp=&arnumber=11682754"
         rec = stub(be, (200, self.page()), (200, b"%PDF-1.7"))
         be.get(self.URL)
         be.get_attachment("doi:10.1109/JSTQE.2026.3731457")

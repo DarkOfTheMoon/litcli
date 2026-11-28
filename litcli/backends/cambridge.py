@@ -20,15 +20,16 @@ lives in :mod:`._gated`.
 from __future__ import annotations
 
 import re
+from functools import partial
 from urllib.parse import urlparse
 
-from ..models import AcademicItem
-from ._cf_gate import load_cookie as _load_cookie
-from ._cf_gate import parse_cookie as _parse_cookie
-from ._gated import GatedBackend
-from ._gated import extract_pdf_url as _extract_pdf_url
-from ._gated import normalize_key as _normalize_key
-from ._gated import page_to_item as _page_to_item
+from ._cf_gate import load_cookie as _load_cookie, parse_cookie as _parse_cookie
+from ._gated import (
+    GatedBackend,
+    extract_pdf_url as _extract_pdf_url,
+    normalize_key as _normalize_key,
+    page_to_item as _page_to_item,
+)
 
 _SITE = "https://www.cambridge.org"
 
@@ -61,11 +62,6 @@ _PDF_PATH_RE = re.compile(
 _KEY_FORMS = "a DOI, cambridge:<DOI> or Cambridge Core URL"
 
 
-def _on_cambridge(url: str) -> bool:
-    host = (urlparse(url).hostname or "").lower()
-    return any(host == s or host.endswith("." + s) for s in _ALLOWED_HOSTS)
-
-
 def normalize_key(key: str) -> str:
     """Classify a key and return ``doi:<DOI>`` or ``url:<Cambridge Core URL>``."""
     return _normalize_key(key, tag="cambridge", url_re=_URL_RE, forms=_KEY_FORMS)
@@ -77,27 +73,19 @@ def is_short_page(url: str) -> bool:
     return "/abs/" in (urlparse(url).path or "")
 
 
-def extract_pdf_url(page_html: str, doi: str = "", want_id: str = "") -> str:
-    """Return the item's PDF link, or "" when the page carries none."""
-    return _extract_pdf_url(page_html, doi, want_id, site=_SITE, pdf_path_re=_PDF_PATH_RE,
-                            template="", on_site=_on_cambridge, tag="cambridge")
+#: The four site-bound readers, as partials of the shared ones.
+extract_pdf_url = partial(_extract_pdf_url, site=_SITE, pdf_path_re=_PDF_PATH_RE,
+                          template="", hosts=_ALLOWED_HOSTS, tag="cambridge")
+def _item_type(u, _k):
+    return "chapter" if "/books/" in (urlparse(u).path or "") else "article"
 
 
-def page_to_item(page_html: str, key: str, url: str = "") -> AcademicItem:
-    """Normalize an item page to an :class:`AcademicItem`."""
-    return _page_to_item(page_html, key, url, source="cambridge", title_suffix="Cambridge Core",
-                         item_type=lambda u, _k: "chapter" if "/books/" in (urlparse(u).path or "")
-                         else "article")
 
+page_to_item = partial(_page_to_item, source="cambridge", title_suffix="Cambridge Core",
+                       item_type=_item_type)
+parse_cookie = partial(_parse_cookie, hosts=_COOKIE_HOSTS)
+load_cookie = partial(_load_cookie, hosts=_COOKIE_HOSTS, name="cambridge")
 
-def parse_cookie(raw: str) -> dict[str, str]:
-    """Parse a cookie header / Netscape export, keeping only Cambridge rows."""
-    return _parse_cookie(raw, _COOKIE_HOSTS)
-
-
-def load_cookie(cookie: str = "", cookie_file: str = "") -> str:
-    """The cookie string from an inline string and/or a cookie file (both merged)."""
-    return _load_cookie(cookie, cookie_file, _COOKIE_HOSTS, "cambridge")
 
 
 class CambridgeBackend(GatedBackend):
@@ -125,6 +113,10 @@ class CambridgeBackend(GatedBackend):
     URL_RE = _URL_RE
     PDF_PATH_RE = _PDF_PATH_RE
     ITEM_ID_RE = re.compile(r"/([A-Fa-f0-9]{32})/?$")
+
+    def item_type(self, url: str, key: str = "") -> str:
+        """A ``/books/`` page is a chapter; the inherited default would call it an article."""
+        return _item_type(url, key)
 
     def _short_page(self, url: str) -> bool:
         return is_short_page(url)

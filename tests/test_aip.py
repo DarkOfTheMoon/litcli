@@ -63,6 +63,14 @@ class NormalizeKeyTest(unittest.TestCase):
     def test_a_legacy_pdf_url_yields_the_doi(self):
         self.assertEqual(normalize_key(f"https://aip.scitation.org/doi/pdf/{DOI}"), f"doi:{DOI}")
 
+    def test_a_fully_percent_encoded_url_is_retried_decoded(self):
+        # A pasted URL can arrive with its scheme and host encoded too, which the URL shape
+        # cannot match; the key is retried decoded before it is refused.
+        self.assertEqual(normalize_key("https%3A%2F%2Fpubs.aip.org%2Fpop%2Farticle-pdf%2F1"),
+                         "url:https://pubs.aip.org/pop/article-pdf/1")
+        self.assertEqual(normalize_key("https%3A%2F%2Fdoi.org%2F" + DOI.replace("/", "%2F")),
+                         f"doi:{DOI}")
+
     def test_a_modern_url_stays_a_url(self):
         # The modern path carries an internal id, not the DOI.
         self.assertEqual(normalize_key(URL), f"url:{URL}")
