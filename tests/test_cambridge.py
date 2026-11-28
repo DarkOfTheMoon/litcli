@@ -9,7 +9,6 @@ from litcli.backends._cf_gate import is_challenge_page as is_block_page
 from litcli.backends.cambridge import (
     CambridgeBackend,
     extract_pdf_url,
-    is_open_access,
     is_short_page,
     normalize_key,
     page_to_item,
@@ -100,7 +99,9 @@ class NormalizeKeyTest(unittest.TestCase):
 
 
 class ExtractPdfUrlTest(unittest.TestCase):
-    def test_citation_meta_wins(self):
+    def test_the_meta_wins_with_no_item_id(self):
+        # The extractor is also reached with no identity argument; the page's own meta is then
+        # authoritative (the table always passes ``key_arg``).
         self.assertEqual(extract_pdf_url(CITATION_PAGE), PDF)
 
     def test_the_descriptive_tail_is_trimmed(self):
@@ -142,20 +143,17 @@ class PageToItemTest(unittest.TestCase):
 
 
 class MarkerTest(unittest.TestCase):
-    def test_the_licence_block_is_open_access(self):
-        self.assertTrue(is_open_access(OA_PAGE))
-
-    def test_the_wording_alone_is_enough(self):
-        self.assertTrue(is_open_access("<p>This is an Open Access article.</p>"))
+    def is_open_access(self, page):
+        return CambridgeBackend().is_open_access(page)
 
     def test_a_paywalled_page_is_not(self):
-        self.assertFalse(is_open_access(CITATION_PAGE))
+        self.assertFalse(self.is_open_access(CITATION_PAGE))
 
     def test_a_bare_cc_link_from_a_related_card_is_not_open_access(self):
         # Related-article cards on a paywalled page link their own CC licences too.
         page = CITATION_PAGE.replace(
             "</head>", '<a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a></head>')
-        self.assertFalse(is_open_access(page))
+        self.assertFalse(self.is_open_access(page))
 
     def test_the_abs_page_is_the_short_page(self):
         self.assertTrue(is_short_page(ABS_URL))
@@ -184,6 +182,13 @@ class BackendTest(unittest.TestCase):
     def test_the_landed_url_becomes_the_item_url(self):
         stub(self.be, (302, "", {"location": ABS_URL}), (200, CITATION_PAGE))
         self.assertEqual(self.be.get(DOI).url, ABS_URL)
+
+    def test_an_entitled_full_page_still_marks_its_own_licence(self):
+        # A session does not hide an open-access page: the item's own licence block still marks it.
+        stub(self.sessioned, (200, OA_PAGE))
+        item = self.sessioned.get(f"url:{URL}")
+        self.assertTrue(item.extra.get("open_access"))
+        self.assertEqual(item.access, "oa")
 
     def test_a_related_card_licence_on_the_short_page_does_not_mark_the_item(self):
         # The abs page of a paywalled article links open-access neighbours with their own
@@ -216,6 +221,15 @@ class BackendTest(unittest.TestCase):
     def test_search_not_found_returns_nothing(self):
         stub(self.be, (404, "x"))
         self.assertEqual(self.be.search(DOI), [])
+
+    def test_without_a_session_on_the_short_page_names_the_missing_cookie(self):
+        # The base asks for the session before the site's own /abs/ wording: with no cookie the
+        # actionable step is the cookie, so "not entitled" must not be reached.
+        stub(self.be, (200, CITATION_PAGE), (200, "<html>the article page</html>"))
+        with self.assertRaises(Paywalled) as ctx:
+            self.be.get_attachment(f"url:{ABS_URL}")
+        self.assertIn("no clearance cookie", str(ctx.exception))
+        self.assertNotIn("not entitled", str(ctx.exception))
 
     def test_an_html_answer_on_an_abs_page_names_the_entitlement(self):
         stub(self.sessioned, (200, CITATION_PAGE), (200, "<html>the article page</html>"))
