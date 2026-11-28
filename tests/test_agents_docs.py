@@ -50,15 +50,22 @@ _FENCE = ("```", "~~~")
 
 
 def _fenced(lines):
-    """Per line: True while inside a ``` or ~~~ fence, the fence markers themselves included."""
+    """Per line: True while inside a fence, the fence markers themselves included.
+
+    A fence only closes on its own marker, so a ``~~~`` line inside a ``` block does not end it.
+    """
     flags = []
-    inside = False
+    marker = None
     for line in lines:
-        if line.lstrip().startswith(_FENCE):
+        stripped = line.lstrip()
+        if marker is None:
+            marker = next((m for m in _FENCE if stripped.startswith(m)), None)
+            flags.append(marker is not None)
+        elif stripped.startswith(marker):
             flags.append(True)
-            inside = not inside
+            marker = None
         else:
-            flags.append(inside)
+            flags.append(True)
     return flags
 
 

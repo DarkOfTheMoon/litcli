@@ -46,22 +46,32 @@ _FENCE = ("```", "~~~")
 
 
 def _fenced(lines):
-    """Per line: True while inside a ``` or ~~~ fence, the fence markers themselves included."""
+    """Per line: True while inside a fence, the fence markers themselves included.
+
+    A fence only closes on its own marker, so a ``~~~`` line inside a ``` block does not end it.
+    """
     flags = []
-    inside = False
+    marker = None
     for line in lines:
-        if line.lstrip().startswith(_FENCE):
+        stripped = line.lstrip()
+        if marker is None:
+            marker = next((m for m in _FENCE if stripped.startswith(m)), None)
+            flags.append(marker is not None)
+        elif stripped.startswith(marker):
             flags.append(True)
-            inside = not inside
+            marker = None
         else:
-            flags.append(inside)
+            flags.append(True)
     return flags
 
 
 def _separator(lines, header):
-    """Whether the line after ``header`` is a table separator, i.e. a real table follows."""
+    """Whether the line after ``header`` is a table separator, i.e. a real table follows.
+
+    Both outer pipes are required, matching the header regex above (house style).
+    """
     nxt = lines[header + 1] if header + 1 < len(lines) else ""
-    return bool(re.fullmatch(r"\|[-:| ]+\|", nxt.strip()))
+    return bool(re.fullmatch(r"\|[-:| ]*-[-:| ]*\|", nxt.strip()))
 
 
 def _table_backend_names(text):
@@ -189,10 +199,25 @@ class BackendTableParseTest(unittest.TestCase):
         )
         self.assertEqual(_table_backends(text), {"arxiv"})
 
+    def test_a_tilde_line_inside_a_backtick_fence_does_not_close_it(self):
+        text = (
+            "```\n~~~\n| Backend | Capability |\n|---|---|\n| `ieee` | a sample |\n```\n\n"
+            "| Backend | Capability |\n|---|---|\n| `arxiv` | read |\n"
+        )
+        self.assertEqual(_table_backends(text), {"arxiv"})
+
     def test_a_header_without_a_separator_is_not_a_table(self):
-        # A prose line quoting the header has no ``---`` row under it.
+        # A prose line quoting the header has no ``---`` row under it; neither has a header
+        # followed by a pipe-and-spaces row.
         text = (
             "| Backend | Capability | is the header.\nThe inventory follows.\n\n"
+            "| Backend | Capability |\n|---|---|\n| `arxiv` | read |\n"
+        )
+        self.assertEqual(_table_backends(text), {"arxiv"})
+
+    def test_a_spaces_only_row_is_not_a_separator(self):
+        text = (
+            "| Backend | Capability | is the header.\n| |\nThe inventory follows.\n\n"
             "| Backend | Capability |\n|---|---|\n| `arxiv` | read |\n"
         )
         self.assertEqual(_table_backends(text), {"arxiv"})
