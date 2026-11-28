@@ -21,6 +21,8 @@ from __future__ import annotations
 import re
 import sys
 
+from litcli.commands import fetch  # this module, for the ``fetch.<step>`` lookups below
+
 from ... import (
     config as config_mod,  # noqa: F401  (re-exported: the old module surface)
     fulltext as fulltext_mod,  # noqa: F401  (re-exported: tests patch ``fetch.fulltext_mod``)
@@ -114,15 +116,15 @@ def _fetch_fulltext(cfg, args, target: str) -> int:
     (``--scihub``, or by configuring the ``scihub`` backend) and stays last: it is a public copy
     without an open licence, so its hits say so.
     """
-    found = _probe_fulltext(cfg, args, target)
+    found = fetch._probe_fulltext(cfg, args, target)
     if found is None:  # a malformed target, already reported
         return 2
     try:
         if found.info is None:
-            return _report_unresolved(found)
+            return fetch._report_unresolved(found)
         if not found.info.get("has_fulltext"):
-            return _report_no_fulltext(found)
-        return _emit_fulltext(args, found)
+            return fetch._report_no_fulltext(found)
+        return fetch._emit_fulltext(args, found)
     finally:
         if found.browser is not None:
             # A file left up in the tab keeps a pdf-renderer spinning after the driver is gone,
@@ -192,6 +194,6 @@ def _fetch_book(cfg, args, target: str) -> int:
         out(book.url)
         return 1
     path = target_path(args.out, book.isbn or book.key.split("/")[-1], "pdf")
-    _save(raw, path, args.lines)
+    fetch._save(raw, path, args.lines)
     out(path)
     return 0

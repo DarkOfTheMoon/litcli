@@ -8,10 +8,10 @@ docs = ["AGENTS.md", "README.md", "README.en.md", "skills/litcli/SKILL.md",
 [exceptions]
 "litcli/backends/_gated.py" = 8000
 # The spec's relaxed cap for the merged site table: ten sites x one row each, plus IeeeTest
-# (no table row: Xplore keys on an arnumber). Measured 10 383 tokens once the review's
-# suffix, volume-padding and picked-key assertions landed here; the "do not split" ruling
-# beats the cap, so the cap carries the growth instead.
-"tests/test_gated_sites.py" = 10500
+# (no table row: Xplore keys on an arnumber). Measured 10 607 tokens once the review's
+# suffix, volume-padding, picked-key and field-order assertions landed here; the "do not
+# split" ruling beats the cap, so the cap carries the growth instead.
+"tests/test_gated_sites.py" = 10800
 # plan-3 Task 1 moved the OA marker tests to the instance method (+12 tok); the additions
 # above already recede as plan-2 Task 9 lands, so both fall together.
 # The spec caps the READMEs in bytes (18 000 / 20 000); these are the token guards that bind.

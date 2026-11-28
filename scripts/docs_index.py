@@ -55,17 +55,18 @@ def _pinned(path: pathlib.Path) -> tuple[str, str] | None:
     return (gate, key) if gate in GATES and key else None
 
 
-def facts(name: str) -> tuple[str, str]:
-    """The Gate and Key of one backend.
+def facts(name: str, index: str = "README.md") -> tuple[str, str]:
+    """The Gate and Key of one backend, read in the index's own language.
 
     A guarded reader's class wins (a doc cannot disagree with the code); anything else is read
-    back from its own doc's two pinned lines. A doc not written yet, or malformed, reads as "no
-    gate" so the index stays renderable while the tree is filled in.
+    back from its own doc's two pinned lines — the ``.en.md`` twin for the English index, so a
+    wording fix there is not thrown away on the next ``--write``. A doc not written yet, or
+    malformed, reads as "no gate" so the index stays renderable while the tree is filled in.
     """
     cls = config._registry()[name]
     if issubclass(cls, GatedBackend):
         return cls.GATE_KIND, cls.KEY_FORMS
-    path = DOCS / f"{name}.md"
+    path = DOCS / doc_link(index, name)
     return (_pinned(path) if path.is_file() else None) or NO_GATE
 
 
@@ -73,7 +74,7 @@ def rows(index: str = "README.md") -> list[str]:
     """One markdown table row per registry entry, in registry order, after the header pair."""
     out = list(HEADER)
     for name, cls in config._registry().items():
-        gate, key = facts(name)
+        gate, key = facts(name, index)
         # ``capabilities`` is a property and none of its getters reads ``self``, so read it off
         # the class instead of instantiating the backend.
         capability = ",".join(sorted(cls.capabilities.fget(None)))

@@ -17,10 +17,8 @@ from litcli.commands import fetch
 
 from ... import config as config_mod, provenance, unpaywall
 from ...backends.base import Backend
-from ...browser import looks_like_pdf
 from ...errors import LitcliError
 from ...publishers import _PUBLISHER_SPECS, _PublisherSpec
-from ..keys import normalize_related_key
 
 #: A target that already is a DOI (an arXiv id has been turned into one by normalization).
 _DOI_LIKE_RE = re.compile(r"^10\.\d{4,9}/")
@@ -60,7 +58,7 @@ def _probe_fulltext(cfg, args, target: str) -> _Probe | None:
     Returns ``None`` when the target is shaped like a publisher key but does not normalize
     (already reported); otherwise the answer, or the reason no step could answer.
     """
-    key = normalize_related_key(target)
+    key = fetch.normalize_related_key(target)
     # A pasted publisher URL, or a ``wiley:<DOI>`` / ``cambridge:<DOI>`` form, normalizes to the
     # DOI; a target shaped like one of those sites must normalize or it would drift down the
     # chain. The publisher whose own shape it is reports the error — so the site the URL lives
@@ -99,7 +97,7 @@ def _probe_fulltext(cfg, args, target: str) -> _Probe | None:
     publishers: dict[str, Backend] = {}
     pub_errors: dict[str, str] = {}
     for spec in _PUBLISHER_SPECS:
-        page = "" if _DOI_LIKE_RE.match(key) else spec.page_key(target)
+        page = "" if fetch._DOI_LIKE_RE.match(key) else spec.page_key(target)
         backend = backends.get(spec.name)
         if backend is None and (page or key.lower().startswith(spec.doi_re)):
             if config_mod.section_disabled(spec.name, cfg):
@@ -143,7 +141,7 @@ def _probe_fulltext(cfg, args, target: str) -> _Probe | None:
                         "access": getattr(item, "access", "") or provenance.ENTITLED}
         if info is None and pages[spec.name]:
             unresolved.append((spec, got_page))
-    if info is None and looks_like_pdf(stripped):
+    if info is None and fetch.looks_like_pdf(stripped):
         # A file link handed over in place of a key is the target itself: re-deriving it from a
         # page would only add a hop that can fail on its own (an unentitled ``pdfft``, a signed
         # asset address that expires in minutes).

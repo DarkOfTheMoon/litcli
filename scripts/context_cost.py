@@ -28,8 +28,9 @@ def measure(path: Path) -> int:
 
 
 def _files(root: Path, budget: dict) -> Iterator[Path]:
-    # Root-level modules count as source too.
-    patterns = ["litcli/**/*.py", "tests/**/*.py", "*.py", *budget.get("docs", [])]
+    # Root-level modules count as source too, and so do the scripts: the helpers here are read
+    # before a change like any other file, and one that grows unwatched is the same problem.
+    patterns = ["litcli/**/*.py", "tests/**/*.py", "scripts/*.py", "*.py", *budget.get("docs", [])]
     seen = set()
     for pattern in patterns:
         for path in root.glob(pattern):

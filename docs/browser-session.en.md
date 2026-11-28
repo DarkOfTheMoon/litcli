@@ -57,7 +57,7 @@ ends the session, and what happens to the browser depends only on whose it is:
 
 ## Fetching pages and PDFs
 
-- A challenge page is waited on (`_still_coming`); once it is a document — an inline viewer, a `/abs/` page
+- A challenge page is waited on (`browser_fetch.py::_still_coming`); once it is a document — an inline viewer, a `/abs/` page
   the site sent us back to, a sign-in page — the verdict is taken at once, never a fixed number of seconds
   guessing between "no entitlement" and "downloading". PDFs wait up to five minutes.
 - Landed, missing or failed alike: before ending, the session's page goes to `about:blank` and closes, so a

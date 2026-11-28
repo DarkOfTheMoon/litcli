@@ -21,18 +21,9 @@ import time
 from . import browser_broker, browser_fetch, browser_nav, debug, paths
 from .browser_broker import _CHROME_BINARIES, BrowserUnavailable, _attach_engine
 
-# The wait knobs are snapshots of the owning modules' values: patching one here does not move
-# the loop that reads it, so patch ``browser_nav``/``browser_fetch`` instead.
-from .browser_fetch import (
-    _DOWNLOAD_WAIT as _DOWNLOAD_WAIT,
-    _FALLBACK_WAIT as _FALLBACK_WAIT,
-    _NAV_WAIT as _NAV_WAIT,
-    _REDIRECT_GRACE as _REDIRECT_GRACE,
-)
+# The wait knobs stay where they are read (``browser_nav``/``browser_fetch``); they are not
+# re-exported here, because a copy bound here would not move the loop that reads it.
 from .browser_nav import (
-    _CHALLENGE_POLL as _CHALLENGE_POLL,
-    _CHALLENGE_WAIT as _CHALLENGE_WAIT,
-    _WARM_CYCLES as _WARM_CYCLES,
     PageResponse as PageResponse,
     PlaywrightError as PlaywrightError,
     PlaywrightTimeoutError as PlaywrightTimeoutError,

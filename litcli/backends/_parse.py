@@ -169,12 +169,16 @@ _META_NAMES = {
 
 
 def _fields(metas: dict[str, list[str]], *, extra: dict[str, tuple[str, ...]] | None = None,
+            override: dict[str, tuple[str, ...]] | None = None,
             raw: bool = False, csl_creators: bool = False) -> dict:
     """Read the item fields out of ``citation_*`` meta, falling back to ``dc.*``.
 
     The knobs cover what the arms differ in. ``extra`` widens one field's name table with the
     site's own spellings, tried after the shared ones (Elsevier prints ``citation_page`` and
-    ``dc.journal``); a bare string is one name. ``raw`` keeps the ``doi``/``publisher`` values
+    ``dc.journal``); a bare string is one name. ``override`` replaces the shared table for one
+    field, for an arm whose platform names the shared order would lose against (SpringerLink
+    and Wiley file the journal and the publication date under names this table reads first,
+    so their own names have to go ahead of it). ``raw`` keeps the ``doi``/``publisher`` values
     verbatim, for a site whose identifier may be an internal id (a PII) and whose caller
     decides what it holds.
     ``csl_creators`` returns author name dicts instead of the page's strings, for an arm that
@@ -182,7 +186,8 @@ def _fields(metas: dict[str, list[str]], *, extra: dict[str, tuple[str, ...]] | 
     """
     extra = {key: (value,) if isinstance(value, str) else value
              for key, value in (extra or {}).items()}
-    names = {key: (*shared, *(extra.get(key) or ())) for key, shared in _META_NAMES.items()}
+    names = {key: (*((override or {}).get(key) or shared), *(extra.get(key) or ()))
+             for key, shared in _META_NAMES.items()}
     creators = [a for a in (metas.get("citation_author")
                             or metas.get("dc.creator") or []) if a.strip()]
     return {

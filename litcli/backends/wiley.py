@@ -159,9 +159,15 @@ def extract_pdf_url(page_html: str, doi: str = "") -> str:
 def _meta_fields(metas: dict[str, list[str]]) -> dict:
     # Per arm: the field names this platform prints, and its creator form — the shared reader
     # widened, not re-written. The record's own fields come from the shared ``_ld_fields``;
-    # this is the meta fallback beside it.
+    # this is the meta fallback beside it. Journal and year are overridden, not widened: the
+    # shared order reads ``citation_online_date`` and ``dc.source`` first, which would file an
+    # online-first article under its posting year and a related card's source as the journal.
     return _fields(metas, csl_creators=True,
-                   extra={"container": ("citation_container_title",), "page": ("citation_page",)})
+                   override={"container": ("citation_journal_title", "citation_container_title",
+                                           "dc.source"),
+                             "year": ("citation_publication_date", "citation_date",
+                                      "citation_online_date", "dc.date")},
+                   extra={"page": ("citation_page",)})
 
 
 def page_to_item(page_html: str, key: str) -> AcademicItem:

@@ -326,6 +326,20 @@ class PageParseTest(unittest.TestCase):
                 self.assertEqual(s.module.page_to_item(page, "url:x").title, "Some Title")
                 self.assertEqual(s.backend().page_to_item(page, "url:x").title, "Some Title")
 
+    def test_the_platform_year_and_journal_beat_the_shared_tables_earlier_names(self):
+        # The shared name table reads ``citation_online_date`` and ``dc.source`` ahead of the
+        # names these two print, so an online-first article would be filed under its posting
+        # year and a card's source as its journal. Their own names have to stay in front.
+        page = ('<meta name="citation_title" content="t"><meta name="citation_author" content="A">'
+                '<meta name="citation_date" content="2020/01/01">'
+                '<meta name="citation_online_date" content="2021/02/02">'
+                '<meta name="citation_container_title" content="Real Journal">'
+                '<meta name="dc.source" content="DC Journal">')
+        for mod in (springer, wiley):
+            with self.subTest(mod.__name__):
+                item = mod.page_to_item(page, "10.1000/x")
+                self.assertEqual((item.year, item.container_title), ("2020", "Real Journal"))
+
     def test_a_card_whose_doi_extends_this_one_does_not_win(self):
         # A dot and more digits mean "inside a longer DOI", not "this item".
         page = ('<a href="/doi/pdf/10.1145/3290605.3300233">card</a>'

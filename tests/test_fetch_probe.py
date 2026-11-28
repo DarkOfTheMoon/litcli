@@ -128,6 +128,44 @@ class FetchProbeTest(FetchCase):
         self.assertEqual(self.out.getvalue().strip(), "https://c/x.pdf")
         self.assertIn("subscription copy via your institution", self.err.getvalue())
 
+    def test_a_target_the_probe_calls_a_pdf_is_used_as_the_url(self):
+        """``looks_like_pdf`` is re-exported by the package, so a patch there must be seen.
+
+        The probe kept its own import of the name; a patch on ``litcli.commands.fetch`` was a
+        silent no-op, and the direct-link branch could not be forced from a test at all.
+        """
+        import litcli.cli as cli
+
+        target = "https://example.org/get?token=abc"  # no ``.pdf``: only the patch says yes
+        with mock.patch("litcli.commands.fetch.looks_like_pdf", return_value=True), \
+             mock.patch("litcli.commands.fetch.fulltext_mod.resolve_fulltext",
+                        return_value={"has_fulltext": False}) as resolve:
+            rc = cli.main(["fetch", target, "--no-download"])
+        resolve.assert_not_called()
+        self.assertEqual((rc, self.out.getvalue().strip()), (0, target))
+
+    def test_the_target_is_normalized_through_the_package(self):
+        import litcli.cli as cli
+
+        with mock.patch("litcli.commands.fetch.normalize_related_key",
+                        return_value="10.1000/x") as normalize, \
+             mock.patch("litcli.commands.fetch.fulltext_mod.resolve_fulltext",
+                        return_value={"has_fulltext": False}):
+            cli.main(["fetch", "not-a-key-at-all", "--no-download"])
+        normalize.assert_called_once_with("not-a-key-at-all")
+
+    def test_a_pasted_page_with_no_backend_names_the_step(self):
+        # The report has to say which step did not run; this is its "backend unavailable"
+        # branch (the class fixture stubs ``_optional_backend`` to None).
+        import litcli.cli as cli
+
+        url = ("https://www.cambridge.org/core/journals/jfm/article/abs/nothing-here/"
+               "273B8416BB80A7AE23315B948FD7ACB9")
+        rc = cli.main(["fetch", url, "--no-download"])
+        self.assertEqual(rc, 1)
+        self.assertIn("cambridge", self.err.getvalue())
+        self.assertIn("backend unavailable", self.err.getvalue())
+
     def test_a_malformed_cambridge_key_exits_2_instead_of_drifting_down_the_chain(self):
         rc, _out, err, _files = self._run(["fetch", "cambridge:"], {"has_fulltext": False})
         self.assertEqual(rc, 2)

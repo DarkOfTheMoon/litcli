@@ -38,12 +38,13 @@ def _verify(raw: bytes, fmt: str, url: str) -> None:
         raise Unavailable(f"not XML from {url}")
 
 
-def _save(raw: bytes, path: str, lines: int, verb: str = "Downloaded",
-          extract=pdfutil.extract_text) -> None:
+def _save(raw: bytes, path: str, lines: int, verb: str = "Downloaded", extract=None) -> None:
     """Write the fetched bytes to ``path`` and preview its first ``lines`` lines on stderr.
 
     ``extract`` differs per format (PDF text via pdftotext, JATS XML, HTML); each takes the
-    bytes and returns text.
+    bytes and returns text. The PDF default is resolved in the body, not as a default
+    argument: a default captures the function at import, so a test patching
+    ``fetch.pdfutil.extract_text`` would only reach the calls that pass one.
     """
     # Write beside the target and rename: a reader never sees a half file, and a failed write
     # leaves no truncated ``.pdf`` behind. ``mkstemp`` opens with O_EXCL and a unique name.
@@ -64,7 +65,7 @@ def _save(raw: bytes, path: str, lines: int, verb: str = "Downloaded",
         raise
     fetch.note(f"  {verb} {len(raw)} bytes to {path}")
     if raw and lines:
-        text = extract(raw)
+        text = (extract or pdfutil.extract_text)(raw)
         fetch.note(f"  --- {lines}-line preview ---\n{pdfutil.first_lines(text, lines)}")
 
 
@@ -244,6 +245,6 @@ def _emit_fulltext(args, probe: _Probe) -> int:
     # real HTML-snapshot sample was run.
     fetch._verify(raw, fmt, info["url"])
     path = target_path(args.out, key, fmt)
-    _save(raw, path, args.lines, extract=_TEXT_EXTRACTORS.get(fmt, pdfutil.extract_text))
+    _save(raw, path, args.lines, extract=fetch._TEXT_EXTRACTORS.get(fmt, pdfutil.extract_text))
     fetch.out(path)
     return 0

@@ -62,6 +62,21 @@ class CliSurfaceTest(unittest.TestCase):
                 self.assertEqual(ctx.exception.code, 0)
                 self.assertIn("usage:", out.getvalue())
 
+    def test_a_parent_command_needs_its_subcommand(self):
+        """Bare ``data``/``browser``/``survey`` get a usage block, not ``[error] None``.
+
+        ``data`` and ``survey`` already required one; ``browser`` did not, so it reached the
+        dispatch table with ``browser_cmd`` None and the ``KeyError`` handler printed the
+        stringified key. ``backends`` stays optional: bare ``backends`` is its list form.
+        """
+        for parent in ("data", "browser", "survey"):
+            with self.subTest(parent), contextlib.redirect_stderr(io.StringIO()) as err, \
+                    self.assertRaises(SystemExit) as ctx:
+                self.parser.parse_args([parent])
+            self.assertEqual(ctx.exception.code, 2)
+            self.assertIn("usage:", err.getvalue())
+            self.assertNotIn("[error] None", err.getvalue())
+
     def test_every_command_is_dispatched(self):
         """A parser entry with no handler fails nothing until someone runs it — pin the wiring.
 

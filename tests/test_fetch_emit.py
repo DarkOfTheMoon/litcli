@@ -34,6 +34,18 @@ class FetchEmitTest(FetchCase):
         self.assertEqual(rc, 0)
         self.assertTrue(seen)
 
+    def test_a_defaulted_preview_reads_the_extractor_at_call_time(self):
+        # ``extract`` used to be a default argument, i.e. captured at import time, so a patch
+        # on ``fetch.pdfutil.extract_text`` reached only the calls that pass one. The local
+        # store's save is a defaulted one — that is the case here.
+        info = {"has_fulltext": True, "kind": "local", "access": "local", "data": b"%PDF-1.4 x",
+                "source": "zotero", "key": "K1"}
+        with mock.patch("litcli.commands.fetch.pdfutil.extract_text",
+                        return_value="patched preview line"):
+            rc, _out, err, _files = self._run(["fetch", "10.1/x", "--lines", "3"], info)
+        self.assertEqual(rc, 0)
+        self.assertIn("patched preview line", err)
+
     def test_no_download_prints_the_attachment_url_and_writes_nothing(self):
         info = {"has_fulltext": True, "kind": "local", "access": "local", "data": b"%PDF-1.4 x",
                 "source": "zotero", "key": "K1", "url": "https://local/K1"}
@@ -83,6 +95,20 @@ class FetchEmitTest(FetchCase):
         self.assertEqual(rc, 0)
         self.assertTrue(out.endswith(".xml\n"))
         self.assertEqual(files, [f"{out.strip().rsplit(os.sep, 1)[-1]}"])
+
+    def test_the_extractor_table_is_read_through_the_package(self):
+        # The table is re-exported by the package; a rebind there must be the one used, or the
+        # per-format extractor cannot be forced from a test either.
+        info = {"has_fulltext": True, "kind": "europepmc", "format": "xml",
+                "url": "https://x/fullTextXML"}
+        with mock.patch("litcli.commands.fetch._TEXT_EXTRACTORS",
+                        {"xml": lambda raw: "table line"}), \
+             mock.patch("litcli.commands.fetch.pdfutil.extract_text") as fallback:
+            rc, _out, err, _files = self._run(["fetch", "10.1/x", "--lines", "3"], info,
+                                              download=b"<article/>")
+        self.assertEqual(rc, 0)
+        fallback.assert_not_called()
+        self.assertIn("table line", err)
 
     def test_an_oa_link_on_a_publisher_host_downloads_through_that_session(self):
         # Unpaywall often answers with the publisher's own PDF endpoint, which still challenges

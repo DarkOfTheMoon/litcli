@@ -11,12 +11,14 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import litcli.browser as browser
+import litcli.browser_broker as browser_broker
 import litcli.paths as paths
 from litcli.browser import Session
 from tests.browser_case import CHILD, REPO, SessionCase
@@ -25,6 +27,11 @@ from tests.fake_browser import FakeLease
 
 class LeaseClientTest(SessionCase):
     """The session is a *client* of a broker: it holds a lease, never the browser itself."""
+
+    def test_cookies_before_a_start_are_empty(self):
+        # A jar that cannot be read is a downgrade, not an error; with nothing started there
+        # is no context to read it from.
+        self.assertEqual(self.s.cookies("https://example.org/"), [])
 
     def test_start_names_the_mode_from_ownership(self):
         self.s.start()
@@ -263,7 +270,7 @@ class SharedSessionTest(unittest.TestCase):
         self.session = Session(profile=paths.browser_profile_dir(), headless=True)
         # `terminate`, not `close`: three tests in this class each start a browser in a helper
         # subprocess, so nothing here owns one and `close` alone would leave one up per test.
-        self.addCleanup(self.session.terminate, force=True)
+        self.addCleanup(self._stop_session)
         self.port = 0
         handler = functools.partial(_Handler, directory=self.tmp.name)
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -281,6 +288,19 @@ class SharedSessionTest(unittest.TestCase):
         self.assertNotEqual(record["pid"], os.getpid(), "the pid must be the browser's")
         self.assertTrue(self.session.alive())
         self.assertEqual(self.session.page(self.url).status, 200)
+
+    def _stop_session(self):
+        """Stop the session, then wait out the browser process itself.
+
+        Chromium writes its whole data dir into ``self.tmp`` (``XDG_DATA_HOME``), and its own
+        exit can still be unlinking files after the control port is already free — long
+        enough for ``tmp.cleanup``, which runs right behind this, to hit a file mid-unlink.
+        """
+        pid = getattr(self.session._lease, "browser_pid", None)
+        self.session.terminate(force=True)
+        deadline = time.monotonic() + 10.0
+        while pid and browser_broker._pid_alive(pid) and time.monotonic() < deadline:
+            time.sleep(0.05)
 
     def test_downloads_survive_the_attach(self):
         subprocess.run([sys.executable, "-c", CHILD], cwd=REPO, env=dict(os.environ),

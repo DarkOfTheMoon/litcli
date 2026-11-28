@@ -5,6 +5,7 @@ These tests pin the inventories and the language switch; prose is free to differ
 """
 
 import glob
+import importlib.util
 import os
 import pathlib
 import re
@@ -259,6 +260,19 @@ class ContextBudgetTest(unittest.TestCase):
             text=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class ContextCostScopeTest(unittest.TestCase):
+    def test_the_scripts_count_as_source_too(self):
+        # The helpers under ``scripts/`` are read before a change like any other file; one
+        # left unmeasured grows the same way. Loaded by path: ``scripts`` is no package.
+        spec = importlib.util.spec_from_file_location(
+            "context_cost", os.path.join(ROOT, "scripts", "context_cost.py"))
+        cost = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cost)
+        measured = {p.relative_to(ROOT).as_posix() for p in cost._files(pathlib.Path(ROOT), {})}
+        self.assertIn("scripts/context_cost.py", measured)
+        self.assertIn("scripts/docs_index.py", measured)
 
 
 class BrowserProfileDocTest(unittest.TestCase):
