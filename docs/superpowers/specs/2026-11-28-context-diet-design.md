@@ -27,7 +27,8 @@ litcli 经过二十多轮快速开发，代码、测试、文档都在只增不�
 - 每会话强制加载的 `AGENTS.md`：15 826 tokens → ≤ 3 000 tokens。
 - `README.md` ≤ 18 000 B、`README.en.md` ≤ 20 000 B（现 31 293 / 32 686；这两份按字节计，其余按 token）。
 - 任一源码文件 ≤ 6 000 tokens、任一测试文件 ≤ 8 000 tokens（cl100k 实测）。今天超限的源码只有
-  `commands/survey.py` 15 135、`browser_broker.py` 11 719、`commands/fetch.py` 6 470 三处（都在第四节拆）；
+  `commands/survey.py` 15 135、`browser_broker.py` 11 719、`browser.py` 6 707、`commands/fetch.py` 6 470
+  四处（都在第四节拆）；
   超限测试有 `test_survey_run.py` 16 581、
   `test_browser_broker.py` 12 899、`test_cli_helpers.py` 12 181、`test_browser.py` 9 118，
   四者按被拆的源码镜像切开。两个汇总件例外并给**放宽**上限：`tests/test_gated_sites.py` ≤ 10 000、

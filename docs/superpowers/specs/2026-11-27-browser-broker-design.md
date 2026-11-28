@@ -1,5 +1,7 @@
 # 浏览器所有者（broker）设计
 
+日期：2026-11-27 · 状态：已实现（2026-11-28）
+
 ## 意图与为什么
 
 一个 profile 上只能有一只 Chrome：第二只拿不到 profile 锁，启动即退。现在的代码把这条约束落成了
@@ -170,8 +172,9 @@ broker 是**监督者**而不是代理：它负责拉起、持有、公布、空
 首页再开文章才 200；把该站点的 cookie 全删掉又变回 200。所以 `Session.page` 的挑战分支补一步：等待后仍是
 挑战页、且本次会话挂在**用户的 profile** 上时，先导航站点根、读完，再重试原地址一次；仍挑战则照旧把挑战页
 交给调用方。机构权限（`pdfft` 锚点是否到手）不在这条保证里，见验收第 15 条。
-本节的实测记录（三态判定、粘住的 Turnstile、删 cookie 的对照）在
-`/home/zhanghuijie/.claude/jobs/de084285/tmp/reuse/FINDINGS.md`（job 临时目录，删 job 后失效）。
+本节的三态判定与预热行为已由 `tests/test_browser_broker.py`（三态表）和
+`tests/test_browser.py`（`test_a_signed_in_profile_warms_site_root_before_giving_up` 等预热用例）
+钉住；原始实测记录曾落在 job 临时目录的 `FINDINGS.md`，job 删除后随之中断，故以上面的用例为准。
 
 ### 命令面
 

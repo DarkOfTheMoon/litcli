@@ -1,3 +1,5 @@
+> 已完成，接口以代码为准。
+
 # 浏览器所有者（broker）实现计划
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
@@ -898,7 +900,7 @@ git commit -m "feat(browser): detached spawn and byte lock on Windows"
 - Test: `tests/test_docs.py`
 
 **Interfaces:**
-- Produces: 脚本对应设计验收 1–18，证据落 `$TMPDIR/litcli-broker-acceptance/`，`--only <n>` 跑单条，失败非 0 退出。
+- Produces: 脚本对应设计验收 1–20，证据落 `$TMPDIR/litcli-broker-acceptance/`，`--only <n>` 跑单条，失败非 0 退出。
 
 - [ ] **Step 1: 写失败测试**
 
@@ -916,7 +918,7 @@ Expected: FAIL
 
 - [ ] **Step 3: 写文档与脚本**
 
-README 两份写：默认用你自己 Chrome 的 profile、`dedicated` 是什么、被占且没端口时的两条解法、`headless=true` 会让用户点图标启动的 Chrome 转发进隐藏实例、`browser stop` 的三种去向、以及“我们的写落在你真实会话上”。CHANGELOG 写清默认改变、迁移提示与 `stop`。脚本逐条实现验收 1–18 的前置与断言。
+README 两份写：默认用你自己 Chrome 的 profile、`dedicated` 是什么、被占且没端口时的两条解法、`headless=true` 会让用户点图标启动的 Chrome 转发进隐藏实例、`browser stop` 的三种去向、以及“我们的写落在你真实会话上”。CHANGELOG 写清默认改变、迁移提示与 `stop`。脚本逐条实现验收 1–20 的前置与断言。
 
 - [ ] **Step 4: 跑全量**
 

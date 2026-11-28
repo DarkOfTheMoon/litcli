@@ -1,6 +1,6 @@
 # 课题项目与自主收网
 
-日期：2026-11-24 · 状态：待批准
+日期：2026-11-24 · 状态：已实现（2026-11-28）
 
 ## 缘起
 
@@ -36,7 +36,7 @@
 ## 约束
 
 - 全部新增网络路径沿用现有设施：24 小时元数据缓存、`--debug` / `--verbose`、带分类的错误、礼貌池邮箱。
-- 发现走开放 API（OpenAlex 为主），只有下载才需要订阅会话。
+- 发现走开放 API 的图谱源（`GraphSource`，按 `GRAPH_PREFERENCE` 逐个降级），只有下载才需要订阅会话。
 - 额度按档位落到站，且低于该站限速（arXiv / OpenAlex 按 IP 退避，出版社单 DOI 低频）。
 - 老的单发动词行为不变（含退出码）。
 
@@ -44,7 +44,7 @@
 
 被订阅站点那一步怎么取件，三个真选项：
 
-- **A. 真实 Chrome 常驻会话、页内取件。** 复用 `litcli/backends/playwright.py:78` 已有的 `launch_persistent_context`，`channel` 指向本机 `google-chrome`，一个**所有出版站共用**的 profile，默认有头。你做一次机构登录，之后 litcli 在该页面上下文里导航取件，从不把 cookie 搬进 httpx。凭据由活着的浏览器自己续，UA/IP 绑定天然成立——2026-11-24 实测唯一能过 ScienceDirect 的形态。代价：必须有浏览器在跑，锁与端口自己管（Chrome ≥136 起调试端口必须配独立 `--user-data-dir`），页内取件要把状态码/重试/缓存搬过去。
+- **A. 真实 Chrome 常驻会话、页内取件。** 复用 `litcli/backends/playwright.py:78` 已有的 `launch_persistent_context`，`channel` 指向本机 `google-chrome`，默认就用**用户自己的 Chrome profile**（`[browser].profile` 为空或 `user`；`dedicated` 是空白身份时的逃生口），有头。你做一次机构登录，之后 litcli 在该页面上下文里导航取件，从不把 cookie 搬进 httpx。凭据由活着的浏览器自己续，UA/IP 绑定天然成立——2026-11-24 实测唯一能过 ScienceDirect 的形态。代价：必须有浏览器在跑，锁与端口自己管（Chrome ≥136 起调试端口必须配独立 `--user-data-dir`），页内取件要把状态码/重试/缓存搬过去。
 - B. 坚持搬 cookie，只把会话做成对象（从 Chrome cookie 库或 `cookies.txt` 读、探失效、按站点存）。无需浏览器、headless 友好；但过期仍要人再搬，Linux 走 keyring、Windows 走 DPAPI，读取本身脆。
 - C. 混合：A 为主、cookie 当退路。两条路径都要维护，行为会漂。
 
@@ -79,7 +79,7 @@ corpus/          收下的文件（`safe_filename` 命名）+ 同名 .json 元�
 - **(a) 经典（兜底）**：被引数按年龄归一；只在簇稀疏（近三跳新增低于阈值）时提权。
 - **(d) 类型**：`project.toml` 里声明偏好（review / method / empirical），乘权重。
 
-准入分两问，同一个候选上依次判：**能不能进**由**证据**（`0..1`：被集内引用、共享参考文献按候选自身文献量归一、题目按腿取 `minimum_should_match` 后的最弱腿（三腿取二，四腿以上 75%））对阈值 `--floor`（默认 0.2，挡垃圾）与约束过滤、`aggregate.identity` 未见决定；**这一跳让谁进**由档位的单跳准入数按证据从高到低截取，证据相同才看总分、再相同按到达顺序——先答上的源不等于答得最好的。跳内所有候选对同一份「跳首集子」打分。**拒绝也要写理由**（被截掉的记 `rank k of n for cap c`）。
+准入分两问，同一个候选上依次判：**能不能进**由**证据**（`0..1`：被集内引用、共享参考文献按候选自身文献量归一、题目按腿取 `minimum_should_match` 后的最弱腿（三腿取二，四腿以上 75%））对地板 `--floor`（默认 0.2，挡垃圾）与约束过滤、`aggregate.identity` 未见决定；**这一跳让谁进**由档位的单跳准入数按证据从高到低截取，证据相同才看总分、再相同按到达顺序——先答上的源不等于答得最好的。跳内所有候选对同一份「跳首集子」打分。**拒绝也要写理由**（被截掉的记 `rank k of n for cap c`）。
 
 准入只读证据而不读总分，因为 `b`/`a`/`d` 三轴恒在、与课题无关，满分之和恰好 2.5（簇稀疏时 3.5）：以总分设闸，任何近期高被引的普通文章都能压线进。地板定在「一个实词」之下、「两个实词」之上，否则首跳（还没有簇，只能靠题目轴）一篇都收不进。
 
@@ -91,7 +91,7 @@ corpus/          收下的文件（`safe_filename` 命名）+ 同名 .json 元�
 
 复用 `fetch` 的全文链，`--scihub` 仅当配置里开着才走；无 DOI 的候选（只有 W-id）照常打分但不下载，记录标 `no-doi`。下载失败不剔除候选：元数据留在 `corpus/` 里、标 `unavailable`，并继续参与簇打分——花了预算就该留下东西。每条文件记 `access` 与落地方式，同 `fetch` 的 provenance 规则。
 
-发现的检索与扩展只走 OpenAlex（唯一带图谱的来源）；种子可以来自任何已配置后端的检索，但必须能归一出 DOI 或 W-id。
+发现的检索与扩展走全部声明了图谱轴的源（`GRAPH_PREFERENCE` 顺序，`expansion.expand` 按轴拆份发放、重复身份不占份额）；种子可以来自任何已配置后端的检索，但必须能被某个图谱源寻址成 DOI 或 W-id。
 
 ### 循环
 
@@ -99,28 +99,28 @@ corpus/          收下的文件（`safe_filename` 命名）+ 同名 .json 元�
 
 **预算是档位，不是条数。** 收进来多少条取决于课题热度：热的题每跳都有新高分，就一直跑到额度或饱和；冷的题几跳没动静就自己停。`--effort low|medium|high|max`（默认 medium）：
 
-| 档 | 前沿/跳 | 准入/跳 | 邻居/条 | 连续无新高即停 | openalex 上限 | arxiv 上限 | 每出版社 | 最长跳 |
+| 档 | 前沿/跳 | 准入/跳 | 邻居/条 | 连续无新高即停 | graph_cap（每图谱源） | arxiv 上限 | 每出版社 | 最长跳 |
 |---|---|---|---|---|---|---|---|---|
-| low | 4 | 2 | refs 10 / citing 10 / related 5 | 2 | 40 | 10 | 2 | 6 |
-| medium | 8 | 5 | 20 / 20 / 10 | 3 | 200 | 40 | 6 | 20 |
-| high | 16 | 8 | 30 / 30 / 15 | 4 | 600 | 100 | 15 | 50 |
-| max | 24 | 12 | 50 / 50 / 25 | 6 | 1500 | 200 | 30 | 120 |
+| low | 4 | 2 | refs 10 / citing 10 / related 5 | 2 | 120 | 10 | 2 | 6 |
+| medium | 8 | 5 | 20 / 20 / 10 | 3 | 1000 | 40 | 6 | 20 |
+| high | 16 | 8 | 30 / 30 / 15 | 4 | 4000 | 100 | 15 | 50 |
+| max | 24 | 12 | 50 / 50 / 25 | 6 | 14400 | 200 | 30 | 120 |
 
 命中缓存不扣额度，重试扣。在 `project.toml` 里可手改单项；`--effort` 重设整张表。
 
 种子在 `survey new` 时无条件准入并构成初始簇；没给 `--seed` 就跑一次检索、取前 3 条当种子（标记 `seed=search`）。「新高分」的基准是**历史最高准入分**，不是本跳最高。
 
-停止：饱和（连续无新高到档位值，这是正常收尾）/ 发现来源额度用尽（openalex 是唯一的发现来源，它用完即整轮结束；出版社名额用完只在下载侧降级为只留元数据）/ 跳数到顶 / `survey stop` / SIGINT（留可续状态）。前三种在 `stop` 事件里分开报 `reason`。续跑用同一条命令，从 `trace.jsonl` 最后一个检查点重建前沿，已展开过的条目不再展开。
+停止：饱和（连续无新高到档位值，这是正常收尾）/ 发现来源额度用尽（每个图谱源各自吃同一份 `graph_cap`，全部源都耗尽即整轮结束；单个源被限流只换下一个；出版社名额用完只在下载侧降级为只留元数据）/ 跳数到顶 / `survey stop` / SIGINT（留可续状态）。前三种在 `stop` 事件里分开报 `reason`。续跑用同一条命令，从 `trace.jsonl` 最后一个检查点重建前沿，已展开过的条目不再展开。
 
 同一项目第二个 `run` 拒绝启动（退出 2，提示先 `stop`）；`stop` 只写 `$.stop` 哨兵文件，由循环在跳边界读到。
 
 ### 浏览器会话层
 
-新模块 `litcli/browser.py`：共用 profile 在 `$XDG_DATA_HOME/litcli/browser-profile`，`channel="chrome"`，有头，单例锁 + `--remote-debugging-port=0` 的发现文件。
+新模块 `litcli/browser.py`：默认 profile 是用户自己的 Chrome（`dedicated` 时用 `paths.browser_profile_dir()` 的专用目录），`channel="chrome"`，有头；浏览器本身由常驻 broker 持有（见 broker 设计），发现文件带 `--remote-debugging-port=0` 拿到的端口。
 
 - `litcli browser login [site]`：开窗到该站登录页，你登完回车。
 - `litcli browser status`：逐站探登录态（未登录 / 已登录 / 站点在闸后）。
-- 出版社后端的 `pdf(doi)` 保留各自的 URL 知识，取件改为交给会话对象在页面里导航并取响应体；transport 的缓存/重试/错误分类套在外层。
+- 出版社后端保留各自的 URL 知识，取件改为交给会话对象 `session.page(url)`（每会话 `context.new_page()` 的自己的页）拿 `PageResponse`、`session.download(url)` 拿字节；transport 的缓存/重试/错误分类套在外层。
 
 ### 命令面与 agent 契约
 
@@ -131,7 +131,7 @@ litcli survey status <项目>
 litcli survey stop <项目>
 ```
 
-stdout 默认就是一行一条的 JSONL 事件（`event` 字段：`start` / `candidate` / `admit` / `download` / `hop_end` / `stop`），每条带 `source`、`score`、`reason`、`hop`；进度与告警走 stderr。`--format md` 把同样内容渲染成给人看的表，仍走 stdout，事件不重复打。`new` 打印 slug 供下一条命令使用；`status` 默认 JSON；`stop` 对已停的项目退出 0 并说明。只有 `run` 收尾时 `corpus/` 为空才退 1。
+stdout 默认就是一行一条的 JSONL 事件（`event` 字段：`start` / `candidate` / `admit` / `download` / `error` / `hop_end` / `stop`），每条带 `source`、`score`、`reason`、`hop`；进度与告警走 stderr。`--format md` 把同样内容渲染成给人看的表，仍走 stdout，事件不重复打。`new` 打印 slug 供下一条命令使用；`status` 默认 JSON；`stop` 对已停的项目退出 0 并说明。只有 `run` 收尾时 `corpus/` 为空才退 1。
 
 浏览器路径在测试里用假会话打桩（照 cnki/douban 的做法），不需要真 Chrome；只有 `browser login` / `browser status` 的活体用例允许 skip。`channel="chrome"` 找不到真实 Chrome 时退回 Playwright 自带 Chromium 并告警（清关可能更难过）。`[network].proxy` 必须同时作为 `--proxy-server` 塞进浏览器启动参数，否则浏览器从另一个出口 IP 出去，清关凭据全废。
 

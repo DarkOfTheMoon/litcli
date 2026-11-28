@@ -1,10 +1,12 @@
+> 已完成，接口以代码为准。
+
 # 课题项目与自主收网 Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 让 litcli 用常驻的真实浏览器会话取订阅全文，并在一个带出处的课题项目上自主沿引用图收网。
 
-**Architecture:** 两段。第一段把「搬 cookie」换成「附着到活着的 Chrome、页内取件」，cookie 通路原样留作退路；第二段加项目仓库（`project.toml` + `seen.jsonl` + `trace.jsonl` + `corpus/`）与一个按档位限速、可中断可续跑的收网循环，发现只走 OpenAlex。
+**Architecture:** 两段。第一段把「搬 cookie」换成「附着到活着的 Chrome、页内取件」，cookie 通路原样留作退路；第二段加项目仓库（`project.toml` + `seen.jsonl` + `trace.jsonl` + `corpus/`）与一个按档位限速、可中断可续跑的收网循环，发现按图谱源能力轴逐个降级。
 
 **Tech Stack:** Python 3.12、Playwright（`sync_api`，浏览器用本机 Chrome）、httpx、unittest（全离线，stub 传输 / 假会话）。
 
@@ -107,7 +109,7 @@ def test_a_gate_page_is_returned_not_raised(self):
 ```
 
 - [ ] **Step 2: 跑用例确认失败** — `python3 -m unittest tests.test_browser -v`，期望 `ModuleNotFoundError`。
-- [ ] **Step 3: 实现 `browser.py`**。要点：启动走 `launch_persistent_context(profile, headless=…, channel=…, proxy={"server": proxy} if proxy)`；页面用 `context.pages[0]`；`page()` = `p.goto(url)` 后读 `status/content/url/headers`；`download()` 用 `expect_download`；Playwright 未装时抛 `BrowserUnavailable`。
+- [ ] **Step 3: 实现 `browser.py`**。要点：启动走 `launch_persistent_context(profile, headless=…, channel=…, proxy={"server": proxy} if proxy)`；页面用 `context.new_page()`（自己的页；`pages[0]` 是别人的，不导航）；`page()` = `p.goto(url)` 后读 `status/content/url/headers`；`download()` 用 `expect_download`；Playwright 未装时抛 `BrowserUnavailable`。
 - [ ] **Step 4: 跑用例确认通过** — 同上命令。
 - [ ] **Step 5: 提交** — `git commit -m "feat(browser): attachable persistent Chrome session"`
 
@@ -189,7 +191,7 @@ def test_a_dead_session_falls_back_to_the_cookie_path(self):
 
 **Interfaces:**
 - Produces:
-  - `@dataclass class Project: root: Path; question: str; seeds: list[str]; year_from: str; year_to: str; container: str; type_weight: dict[str, float]; threshold: float; effort: str; status: str; created: str`
+  - `@dataclass class Project: root: Path; question: str; seeds: list[str]; year_from: str; year_to: str; container: str; type_weight: dict[str, float]; floor: float; effort: str; status: str; created: str`
   - `slugify(question: str) -> str` —— 取前 6 个词、`safe_filename` 清洗、空则 `survey`
   - `create(root: Path, question: str, **fields) -> Project`（`root` 已存在时加 `-2`、`-3` 后缀）
   - `load(root: Path) -> Project`、`save(project: Project) -> None`
@@ -199,7 +201,7 @@ def test_a_dead_session_falls_back_to_the_cookie_path(self):
 
 - [ ] **Step 1: 写失败用例** — 同一课题两次 `create` 得到 `q/x` 与 `q/x-2`；`append_seen` 后 `read_seen` 读回同样一条；往 `seen.jsonl` 塞半行后 `load` 的报文含 `seen.jsonl` 与该行号；`save` 前后 `project.toml` 可 `tomllib` 解析。
 - [ ] **Step 2: 跑用例确认失败**。
-- [ ] **Step 3: 实现**（`project.toml` 键名：`question/seeds/year_from/year_to/container/type_weight/effort/status/created`）。
+- [ ] **Step 3: 实现**（`project.toml` 键名：`question/seeds/year_from/year_to/container/type_weight/floor/effort/status/created`）。
 - [ ] **Step 4: 跑用例确认通过**。
 - [ ] **Step 5: 提交** — `git commit -m "feat(project): on-disk survey project store"`
 
@@ -210,14 +212,14 @@ def test_a_dead_session_falls_back_to_the_cookie_path(self):
 - Test: `tests/test_effort.py`
 
 **Interfaces:**
-- Produces: `LEVELS = ("low", "medium", "high", "max")`、`DEFAULT = "medium"`、`resolve(level: str, overrides: dict | None = None) -> dict`。返回值键：`frontier, admit, refs, citing, related, streak, openalex_cap, arxiv_cap, publisher_cap, max_hops`。
+- Produces: `LEVELS = ("low", "medium", "high", "max")`、`DEFAULT = "medium"`、`resolve(level: str, overrides: dict | None = None) -> dict`。返回值键：`frontier, admit, refs, citing, related, streak, graph_cap, arxiv_cap, publisher_cap, max_hops`。
 
-| level | frontier | admit | refs | citing | related | streak | openalex | arxiv | publisher | hops |
+| level | frontier | admit | refs | citing | related | streak | graph_cap | arxiv | publisher | hops |
 |---|---|---|---|---|---|---|---|---|---|---|
-| low | 4 | 2 | 10 | 10 | 5 | 2 | 40 | 10 | 2 | 6 |
-| medium | 8 | 5 | 20 | 20 | 10 | 3 | 200 | 40 | 6 | 20 |
-| high | 16 | 8 | 30 | 30 | 15 | 4 | 600 | 100 | 15 | 50 |
-| max | 24 | 12 | 50 | 50 | 25 | 6 | 1500 | 200 | 30 | 120 |
+| low | 4 | 2 | 10 | 10 | 5 | 2 | 120 | 10 | 2 | 6 |
+| medium | 8 | 5 | 20 | 20 | 10 | 3 | 1000 | 40 | 6 | 20 |
+| high | 16 | 8 | 30 | 30 | 15 | 4 | 4000 | 100 | 15 | 50 |
+| max | 24 | 12 | 50 | 50 | 25 | 6 | 14400 | 200 | 30 | 120 |
 
 - [ ] **Step 1: 写失败用例** — 四档逐格对表；未知档位抛 `BadInput`；`resolve("low", {"admit": 9})` 的 `admit` 为 9、其余仍来自 low。
 - [ ] **Step 2: 跑用例确认失败**。
@@ -279,8 +281,8 @@ def test_a_dead_session_falls_back_to_the_cookie_path(self):
 - Test: `tests/test_admission.py`
 
 **Interfaces:**
-- Produces: `decide(item, project, seen: set[str], hop: int, caps: dict) -> dict`，键 `admit: bool`、`reason: str`、`identity: str`；种子的 `reason` 是 `seed`，其余为 `score 3.21 >= 2.50` 这类真实值。
-- 顺序：身份（`aggregate.identity`）→ 已见 → 年份硬过滤（`seed` 豁免）→ `container` 子串 → 单跳上限 → 阈值（`project.threshold`，缺省 2.5）。
+- Produces: `decide(item, project, seen: set[str], hop: int, caps: dict) -> dict`，键 `admit: bool`、`reason: str`、`identity: str`；种子的 `reason` 是 `seed`，其余为 `evidence 0.42 >= 0.20` 这类真实值。
+- 顺序：身份（`aggregate.identity`）→ 已见 → 年份硬过滤（`seed` 豁免）→ `container` 子串 → 单跳上限 → 地板（`project.floor`，证据尺度，缺省 0.2）。
 
 - [ ] **Step 1: 写失败用例** — 已见身份被拒且理由含 `seen`；窗口外年份被拒、同一条件加 `seed=True` 通过；达到单跳上限后后续全拒；每条拒绝都带非空 `reason`。
 - [ ] **Step 2: 跑用例确认失败**。
@@ -295,7 +297,7 @@ def test_a_dead_session_falls_back_to_the_cookie_path(self):
 - Test: `tests/test_survey_events.py`
 
 **Interfaces:**
-- Produces: `EVENTS = ("start","candidate","admit","download","hop_end","stop")`、`line(event: str, **fields) -> str`（一行 JSON，稳定键序：`event` 在最前）、`render_md(events: Iterable[dict]) -> str`（每个 `hop_end` 收一张表，列 `score / year / key / reason / title`）。
+- Produces: `EVENTS = ("start","candidate","admit","download","error","hop_end","stop")`、`line(event: str, **fields) -> str`（一行 JSON，稳定键序：`event` 在最前）、`render_md(events: Iterable[dict]) -> str`（每个 `hop_end` 收一张表，列 `score / year / key / reason / title`）。
 
 - [ ] **Step 1: 写失败用例** — `line()` 首字符序列化后以 `{"event": ` 开头且可 `json.loads`；未知事件名抛 `BadInput`；`render_md` 对两跳的输入产出两段表头、且 `unavailable` 的下载在表里标出。
 - [ ] **Step 2: 跑用例确认失败**。
@@ -323,7 +325,7 @@ def test_filters_reach_the_project_file(self):
     self.assertEqual((p.year_from, p.year_to), ("2019", "2024"))
     self.assertEqual(p.type_weight, {"review": 2.0})
     self.assertEqual(p.container, "Nature")
-    self.assertEqual(p.threshold, 2.5)
+    self.assertEqual(p.floor, 0.2)
 
 def test_seeds_skip_the_search_and_an_empty_search_says_so(self):
     cmd_survey_new(self.cfg, self.args("--seed", "10.1002/x"))

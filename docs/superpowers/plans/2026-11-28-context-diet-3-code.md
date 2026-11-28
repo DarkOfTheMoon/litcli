@@ -248,17 +248,26 @@ module's `dir()` recorded in Step 1.
 
 ---
 
-### Task 7: Split `browser_broker.py`
+### Task 7: Split `browser_broker.py` and `browser.py`
 
 **Files:**
 - Create: `litcli/browser_proc.py` (process/OS: discovery, launch, ports, reap, `prepare`),
   `litcli/browser_client.py` (`connect` / `shutdown` / `pin` / `status` / `read_session` / `Lease`)
 - Modify: `litcli/browser_broker.py` → keeps `Broker`, `serve`, `main`, the exceptions bundler, re-exports
+- Modify: `litcli/browser.py` (6 707 tokens) → keeps `Session` and the config entry points; page navigation
+  and PDF download move to `litcli/browser_nav.py` and `litcli/browser_fetch.py`
 - Split: `tests/test_browser_broker.py` → `tests/test_browser_proc.py` and `tests/test_browser_client.py`
 
 **Interfaces:**
-- `browser_broker` re-exports every name it exposes today; `config.py` and `commands/browser.py` import
-  unchanged.
+- `browser_broker` and `browser` re-export every name they expose today; `config.py`,
+  `commands/browser.py` and `commands/fetch.py` import unchanged.
+
+- [ ] **Step 0: Split `browser.py` first**
+
+Move the navigation helpers (`_navigate_warm`, `_settle`) and the download path out of `Session` into module
+functions in `browser_nav.py` / `browser_fetch.py`, `Session` keeping thin delegating methods. Their bodies
+are on the spec's do-not-touch list, so the move is copy-and-repoint, not a rewrite. Run
+`tests.test_browser tests.test_browser_cmd tests.test_entitled_session` after it.
 
 - [ ] **Step 1: Move the OS-level names out first**
 
