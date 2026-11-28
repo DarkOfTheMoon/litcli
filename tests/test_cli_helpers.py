@@ -3,6 +3,9 @@
 No network; only pure functions and the argparse surface (no backend instantiation, no requests).
 Backend helpers are patched on the command module that uses them, not on ``litcli.cli``.
 """
+import contextlib
+import io
+import json
 import os
 import sys
 import unittest
@@ -276,6 +279,63 @@ class PrintItemsTest(unittest.TestCase):
             rc = print_items([], "json", False, "[no related]")
         self.assertEqual(rc, 0)
         self.assertEqual(buf.getvalue().strip(), "[]")
+
+
+class RenderTreeTest(unittest.TestCase):
+    def test_nesting_indents_by_depth(self):
+        import litcli.commands.data as data
+
+        nodes = [{"key": "A", "name": "alpha", "parent": ""},
+                 {"key": "B", "name": "beta", "parent": "A"},
+                 {"key": "C", "name": "gamma", "parent": "B"}]
+        self.assertEqual(data.render_tree(nodes),
+                         "  └─ alpha  (A)\n     └─ beta  (B)\n        └─ gamma  (C)")
+
+    def test_a_cycle_and_an_empty_tree_stop(self):
+        import litcli.commands.data as data
+
+        cycle = [{"key": "A", "name": "alpha", "parent": "B"},
+                 {"key": "B", "name": "beta", "parent": "A"}]
+        self.assertEqual(data.render_tree(cycle), "")
+        self.assertEqual(data.render_tree([]), "")
+
+
+class ExportTest(unittest.TestCase):
+    """``export`` keeps one output shape per format; only backend construction is stubbed."""
+
+    class _Store:
+        name = "zotero_local"
+        item = AcademicItem(source="zotero", key="K1", title="A title", item_type="article",
+                            creators=[{"family": "Smith", "given": "Jo"}], year="2020")
+
+        def get(self, key):
+            return self.item
+
+    def _run(self, argv):
+        import litcli.cli as cli
+
+        buf, err = io.StringIO(), io.StringIO()
+        with mock.patch("litcli.commands.keys.get_backend", return_value=self._Store()), \
+                contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
+            rc = cli.main(argv)
+        return rc, buf.getvalue(), err.getvalue()
+
+    def test_each_format_keeps_its_documented_shape(self):
+        checks = {"csljson": lambda out: json.loads(out)["title"] == "A title",  # one key: the bare object
+                  "bibtex": lambda out: out.startswith("@article"),
+                  "ris": lambda out: "TY  - " in out,
+                  "text": lambda out: "(Smith 2020)" in out,
+                  "text --no-cite": lambda out: "(Smith 2020)" not in out}
+        for fmt, check in checks.items():
+            with self.subTest(fmt):
+                rc, out, err = self._run(["export", "K1", "--format", *fmt.split()])
+                self.assertEqual((rc, err), (0, ""))
+                self.assertTrue(check(out))
+
+    def test_csljson_lists_one_entry_per_key(self):
+        rc, out, err = self._run(["export", "K1", "K2", "--format", "csljson"])
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual([i["title"] for i in json.loads(out)], ["A title"] * 2)
 
 
 class BrokenPipeTest(unittest.TestCase):
