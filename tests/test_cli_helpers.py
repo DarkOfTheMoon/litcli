@@ -510,6 +510,7 @@ class FetchFulltextTest(unittest.TestCase):
 
         cases = [
             # target, head, download steps, publisher backends, tail, checks
+            # a wall served in place of the PDF: the tail still deserves its turn
             ("10.1/x",
              {"has_fulltext": True, "kind": "unpaywall", "format": "pdf",
               "url": "https://legal/wall"},
@@ -520,6 +521,7 @@ class FetchFulltextTest(unittest.TestCase):
                  ("assertEqual", ("downloads", 2)),
                  ("assertEqual", ("files", ["10.1_x.pdf"])),
              ]),
+            # the transport drops the download; the tail is still asked
             ("10.1/x",
              {"has_fulltext": True, "kind": "openalex", "format": "pdf",
               "url": "https://x/p.pdf"},
@@ -529,6 +531,7 @@ class FetchFulltextTest(unittest.TestCase):
                  ("assertTrue", ("tail_only",)),
                  ("assertIn", ("connection reset", "err")),
              ]),
+            # the publisher endpoint has no bytes for us
             ("10.1063/x",
              {"has_fulltext": True, "kind": "aip", "url": "https://a/article",
               "access": "entitled"},
@@ -537,6 +540,7 @@ class FetchFulltextTest(unittest.TestCase):
                  ("assertTrue", ("tail_only",)),
                  ("assertIn", ("public copy", "err")),
              ]),
+            # an unentitled Wiley page names a PDF that then refuses the bytes
             ("10.1002/x",
              {"has_fulltext": True, "kind": "wiley", "url": "https://w/article",
               "access": "entitled"},
@@ -546,6 +550,7 @@ class FetchFulltextTest(unittest.TestCase):
                  ("assertIn", ("public copy", "err")),
                  ("assertEqual", ("files", ["10.1002_x.pdf"])),
              ]),
+            # a Springer page without entitlement lands back on the page itself
             ("10.1007/x",
              {"has_fulltext": True, "kind": "springer", "url": "https://s/article",
               "access": "entitled"},

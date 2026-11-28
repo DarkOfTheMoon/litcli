@@ -115,6 +115,23 @@ class DocTreeParityTest(unittest.TestCase):
                     self.assertTrue(_twin(resolved).exists(), target)
 
 
+class BackendTableParseTest(unittest.TestCase):
+    """Only the table under the header is the inventory; a mention anywhere else must not count."""
+
+    def test_a_name_outside_the_table_does_not_count(self):
+        # `ieee` is mentioned in prose and in another table; only the backend table's row counts.
+        text = ("`ieee` in prose\n\n| Command | Note |\n|---|---|\n| `ieee` | elsewhere |\n\n"
+                "| Backend | Capability | Entitlement |\n|---|---|---|\n| `arxiv` | read | free |\n")
+        self.assertEqual(_table_backends(text, config._registry()), {"arxiv"})
+
+    def test_the_chinese_header_and_the_alias_are_understood(self):
+        text = "| 后端 | 能力 | 授权 |\n|---|---|---|\n| `zotero`（注册表键 `zotero_local`） | 读 | 本机库 |\n"
+        self.assertEqual(_table_backends(text, config._registry()), {"zotero_local"})
+
+    def test_a_missing_table_parses_as_empty(self):
+        self.assertEqual(_table_backends("only `ieee` prose", config._registry()), set())
+
+
 class ReadmeParityTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
