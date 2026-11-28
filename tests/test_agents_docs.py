@@ -15,6 +15,8 @@ DOCS = ROOT / "docs" / "backends"
 AGENTS = ROOT / "AGENTS.md"
 AGENTS_HEADER = "| Backend | Module | Base | Gate | Capability |"
 GATES = {"cf", "waf", "anubis", "altcha", "ddos-guard", "browser", "none"}
+#: Both languages of a doc carry the same two pinned lines; a lost line must fail in either.
+LANGS = (("zh", ".md"), ("en", ".en.md"))
 #: An index row links the backend name to its doc; the name and the link are what must match.
 _INDEX_ROW_RE = re.compile(r"^\| \[`([a-z_]+)`\]\(", re.MULTILINE)
 
@@ -50,21 +52,29 @@ class DocSetTest(unittest.TestCase):
 
     def test_gate_is_from_the_closed_set(self):
         for name in config._registry():
-            with self.subTest(backend=name):
-                self.assertIn(_pinned(DOCS / f"{name}.md")[0], GATES)
+            for lang, suffix in LANGS:
+                with self.subTest(backend=name, lang=lang):
+                    self.assertIn(_pinned(DOCS / f"{name}{suffix}")[0], GATES)
 
     def test_gated_backend_gate_matches_the_class(self):
         from litcli.backends._gated import GatedBackend
         for name, cls in config._registry().items():
             if not issubclass(cls, GatedBackend):
                 continue
+            for lang, suffix in LANGS:
+                with self.subTest(backend=name, lang=lang):
+                    self.assertEqual(_pinned(DOCS / f"{name}{suffix}")[0], cls.GATE_KIND)
+
+    def test_both_languages_pin_the_same_lines(self):
+        for name in config._registry():
             with self.subTest(backend=name):
-                self.assertEqual(_pinned(DOCS / f"{name}.md")[0], cls.GATE_KIND)
+                self.assertEqual(_pinned(DOCS / f"{name}.md"), _pinned(DOCS / f"{name}.en.md"))
 
     def test_key_line_is_not_empty(self):
         for name in config._registry():
-            with self.subTest(backend=name):
-                self.assertTrue(_pinned(DOCS / f"{name}.md")[1])
+            for lang, suffix in LANGS:
+                with self.subTest(backend=name, lang=lang):
+                    self.assertTrue(_pinned(DOCS / f"{name}{suffix}")[1])
 
     def test_backend_modules_have_a_real_docstring(self):
         for name in config._registry():
@@ -74,12 +84,15 @@ class DocSetTest(unittest.TestCase):
                 self.assertGreaterEqual(len(doc.strip().splitlines()), 3)
 
     def test_the_index_has_one_row_per_backend(self):
-        text = (DOCS / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(_INDEX_ROW_RE.findall(text), list(config._registry()))
+        for index in ("README.md", "README.en.md"):
+            with self.subTest(index=index):
+                text = (DOCS / index).read_text(encoding="utf-8")
+                self.assertEqual(_INDEX_ROW_RE.findall(text), list(config._registry()))
 
     def test_the_index_has_no_placeholder_left(self):
-        text = (DOCS / "README.md").read_text(encoding="utf-8")
-        self.assertNotIn("| — |", text)
+        for index in ("README.md", "README.en.md"):
+            with self.subTest(index=index):
+                self.assertNotIn("| — |", (DOCS / index).read_text(encoding="utf-8"))
 
 
 class AgentsTableTest(unittest.TestCase):
@@ -98,7 +111,9 @@ class AgentsTableTest(unittest.TestCase):
                                  sorted(cls.capabilities.fget(cls)))
                 # Non-gated gates (browser / ddos-guard / anubis) have no class attribute; the
                 # doc's own pinned line is the only source for those.
-                self.assertEqual(gate, _pinned(DOCS / f"{name}.md")[0])
+                for lang, suffix in LANGS:
+                    self.assertEqual(gate, _pinned(DOCS / f"{name}{suffix}")[0],
+                                     f"{lang} doc: {name}{suffix}")
 
 
 if __name__ == "__main__":
