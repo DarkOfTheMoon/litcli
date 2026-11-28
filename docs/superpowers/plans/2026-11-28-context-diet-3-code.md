@@ -216,16 +216,18 @@ suite green, coverage not lower.
 ### Task 6: Split `commands/survey.py` into a package
 
 **Files:**
-- Create: `litcli/commands/survey/__init__.py`, `survey/loop.py`, `survey/project.py`, `survey/report.py`,
-  `survey/cmd.py`
+- Create: `litcli/commands/survey/__init__.py`, `survey/loop.py`, `survey/walk.py`, `survey/project.py`,
+  `survey/report.py`, `survey/cmd.py`
 - Modify: `litcli/commands/survey.py` → deleted, replaced by the package
 - Split: `tests/test_survey_run.py` → `tests/test_survey_loop.py` (seed + expand) and
   `tests/test_survey_stop.py` (signals, lock, checkpoint)
 
 **Interfaces:**
 - `commands/survey/__init__.py` re-exports every name the old module exposed.
-- `survey/loop.py`: `run_loop(...)` plus the four blocks as module-level functions —
-  `_gather_frontier`, `_expand_frontier`, `_admit`, `_record_stop`.
+- `survey/walk.py`: `Deps`, `deps_from_config`, the session/landing/download helpers, `_askable`,
+  `_again_later`, `_consumed` and `_frontier` — how a DOI is landed and how a frontier is computed.
+- `survey/loop.py`: `_Walk`, `run_loop(...)` and the four blocks as module-level functions —
+  `_gather_frontier`, `_expand_frontier`, `_admit`, `_record_stop`; imports from `walk.py`, never the reverse.
 
 - [ ] **Step 1: Extract the four blocks from `run_loop` in place**
 
@@ -235,7 +237,8 @@ Do this *before* moving files. Each block becomes a function taking and returnin
 - [ ] **Step 2: Move the files**
 
 `project.py` (floor/legacy floor, project read/write), `report.py` (`status`, `why`, the event writers),
-`loop.py` (the loop), `cmd.py` (the four `cmd_survey_*`). `__init__.py` re-exports.
+`walk.py` (landing and frontier), `loop.py` (the loop), `cmd.py` (the four `cmd_survey_*`). `__init__.py`
+re-exports. `loop.py` must land under the 6 000-token cap — with the whole of the above in it, it does not.
 
 - [ ] **Step 3: Split the test file along the same seam**
 
