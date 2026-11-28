@@ -227,6 +227,7 @@ class ExtractPdfUrlTest(unittest.TestCase):
                 'content="https://www.nature.com/articles/s41419-020-2298-2.pdf">')
         self.assertEqual(extract_pdf_url(page, "10.1038/other.1"), "")
 
+
 class SpringerBackendTest(unittest.TestCase):
     def setUp(self):
         self.be = SpringerBackend()
