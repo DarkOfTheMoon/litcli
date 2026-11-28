@@ -47,7 +47,7 @@ the doc set against `config._registry()` in both directions, so neither can drif
 **Files:**
 - Create: `scripts/context_cost.py`
 - Create: `scripts/context_budget.toml`
-- Modify: `pyproject.toml:47` (dev extras)
+- Modify: `pyproject.toml`'s `dev` extras
 - Test: `tests/test_context_cost.py`
 
 **Interfaces:**
@@ -57,7 +57,7 @@ the doc set against `config._registry()` in both directions, so neither can drif
 
 - [ ] **Step 1: Add the dependency and write the failing test**
 
-Add to `pyproject.toml:47`:
+Add to `pyproject.toml`'s `dev` extras:
 
 ```toml
 dev = ["build>=1.2,<2", "ruff==0.17.3", "pyinstaller>=6.10,<7", "tiktoken>=0.7,<1"]
@@ -460,7 +460,8 @@ subclasses `_gated.GatedBackend` (not `_entitled`) and adds a `docs/backends/<na
 Keep: purpose, layer map, the 27-row table (name → module → `__bases__[0]` → Gate → capability), one line
 per subsystem (`survey`, `browser`) pointing at `docs/survey.md` / `docs/browser-session.md`, and pointers to
 `docs/contributing.md` and `docs/backends/README.md`. Delete the per-backend prose paragraphs. Fix the stale
-"(openalex only)" claims in `litcli/backends/base.py:138,142,146` to name the axes freely.
+"(only backends that support it)" claims on
+`litcli/backends/base.py`'s `get_attachment`/`related`/`references` to name the axes freely.
 
 - [ ] **Step 5: Verify**
 
@@ -479,7 +480,7 @@ git commit -m "docs: reduce AGENTS.md to an index and move the process to docs/c
 ### Task 6: Trim the two READMEs
 
 **Files:**
-- Modify: `README.md:172-259` (backend section), `README.md` architecture section
+- Modify: `README.md` (backend section), `README.md` architecture section
 - Modify: `README.en.md` (same sections, plus the language switcher lines)
 
 - [ ] **Step 1: Reduce the backend table to three columns**
@@ -526,8 +527,9 @@ Each backend paragraph becomes one line naming the backend and its key form, the
 - [ ] **Step 2: Compress `config.example.toml`**
 
 Per-backend comment blocks shrink to the key names a user must set; the `[unpaywall]` section missing today
-gets added (it is read at `litcli/commands/fetch.py:55`); fix `config.example.toml:245`, which claims a
-bundled Chromium fallback — the installer says Chromium is not bundled.
+gets added (it is read at `litcli/commands/fetch/probe.py::_resolve_oa_email`); fix the `[browser].channel`
+comment in `config.example.toml`, which claims a bundled Chromium fallback — the installer says Chromium is
+not bundled.
 
 - [ ] **Step 3: Verify**
 

@@ -25,7 +25,7 @@ three oversized `get`/`get_attachment` methods, move ranking out of `commands/` 
 - One task per commit. A task that finds it needs another task's output stops and reorders rather than
   reaching across.
 - **Do not touch** (the spec's list): `transport.Session`, `_cf_gate`'s meta regex and challenge
-  markers, `_gated.extract_pdf_url:458-501`'s related-card judgement, `browser_broker`'s
+  markers, `litcli/backends/_parse.py::extract_pdf_url`'s related-card judgement, `browser_broker`'s
   `_pid_alive`/`_running_on`/`_launch_detached`/`_await_port` bodies, `completions`' bash/zsh templates,
   `aggregate`'s identity merge, survey's `decide`/`rank`/`scoring` five axes, `fulltext._default_resolvers`
   order, `browser.Session._retrying`/`_navigate_warm`/`_settle`, `models.to_csl`/`from_csl`,
@@ -49,8 +49,9 @@ three oversized `get`/`get_attachment` methods, move ranking out of `commands/` 
 ### Task 1: Delete the dead symbols
 
 **Files:**
-- Modify: `litcli/browser.py:417`, `litcli/models.py:249`, `litcli/completions.py:106`,
-  `litcli/citation.py:15`, `litcli/backends/zotero_local.py:41`, `litcli/cache.py`, `litcli/completions.py:383`,
+- Modify: `litcli/browser.py::alive_elsewhere`, `litcli/models.py::_combine_authors`, `litcli/completions.py::_pos`,
+  `litcli/citation.py::item_to_csl`, `litcli/backends/zotero_local.py::_ZOTERO_RESPONSE_FIELDS`,
+  `litcli/cache.py::clear`, `litcli/completions.py::_boolean_flag`,
   the eight `is_open_access` re-exports under `litcli/backends/`
 - Test: whatever imports them today
 
@@ -167,7 +168,8 @@ arm that overrides one, where the definition stays.
 ### Task 4: Extract the three oversized `get` / `get_attachment` bodies into hooks
 
 **Files:**
-- Modify: `litcli/backends/sciencedirect.py:462`, `springer.py:466`, `wiley.py:427`, `_gated.py`
+- Modify: `litcli/backends/_gated.py::GatedBackend.get_attachment` and the `sciencedirect`/`springer`/`wiley`
+  overrides of it
 
 **Interfaces:**
 - Produces three overridable hooks on `GatedBackend`, each returning the page or the PDF URL:
@@ -193,7 +195,7 @@ suite green, coverage not lower.
 
 **Files:**
 - Create: `litcli/ranking.py`
-- Modify: `litcli/commands/search.py` (leave re-exports), `litcli/scoring.py:33`
+- Modify: `litcli/commands/search.py` (leave re-exports), `litcli/scoring.py`'s `from .commands.search` import
 
 **Interfaces:**
 - Produces `litcli/ranking.py` holding `_TOKEN_RE`, the alias table, `coverage(text, terms)`,
@@ -205,7 +207,7 @@ suite green, coverage not lower.
 `git mv` is not usable (partial move); cut lines 17–~280 into the new module and leave
 `from ..ranking import *`-equivalent explicit re-exports in `search.py`.
 
-- [ ] **Step 2: Flip `scoring.py:33` to the new import**
+- [ ] **Step 2: Flip `scoring.py`'s reverse import to the new module**
 
 - [ ] **Step 3: Verify**
 
@@ -337,9 +339,9 @@ strongest check that the tree is identical).
 ### Task 9: Delete the `--download` no-op
 
 **Files:**
-- Modify: `litcli/commands/parser.py` (`--download` line), `litcli/completions.py:385`,
-  `litcli/backends/zlibrary.py:325` (docstring), `README.md:107`, `README.en.md:145`
-- Test: `tests/test_fetch_verbs.py:25`
+- Modify: `litcli/commands/parser.py` (the `--download` action), `litcli/completions.py::_boolean_flag`,
+  `litcli/backends/zlibrary.py` (docstring), `README.md` and `README.en.md` (the `fetch` row)
+- Test: `tests/test_fetch_verbs.py::test_the_old_verb_and_flag_is_rejected`
 
 - [ ] **Step 1: Remove the flag and its traces**
 
@@ -363,8 +365,8 @@ Parser argument, the zlibrary docstring, and both README parentheticals — rewr
 ### Task 10: Flatten the dispatch chain and drop the redundant `tag=` argument
 
 **Files:**
-- Modify: `litcli/cli.py:161-176`
-- Modify: `litcli/backends/_gated.py:193-206` (`normalize_key`)
+- Modify: `litcli/cli.py::main` (its `if args.cmd` chain)
+- Modify: `litcli/backends/_parse.py::normalize_key` (re-exported by `_gated`)
 
 **Interfaces:**
 - Produces a module-level `_DISPATCH: dict[str, tuple[dict | None, str | None]]` mapping `args.cmd` to
@@ -381,7 +383,7 @@ edges → their method table via a `graph.EDGE_METHODS` lookup wrapper.
 - [ ] **Step 3: `normalize_key` infers its own tag**
 
 `tag` becomes keyword-with-default: callers that pass it explicitly keep working, and the bad-key message uses
-`tag or forms`' prefix as today. `GatedBackend.normalize_key` (line 333) drops its `tag=self.KEY_PREFIX`
+`tag or forms`' prefix as today. `GatedBackend.normalize_key` drops its `tag=self.KEY_PREFIX`
 argument. Verify the message text is byte-identical for one malformed key per arm
 (`python3 -m unittest tests.test_gated_sites -v` covers them).
 
