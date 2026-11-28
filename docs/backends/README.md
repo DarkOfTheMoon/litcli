@@ -4,22 +4,22 @@
 
 | Backend | Gate | Key | Capability |
 |---|---|---|---|
-| `zotero_local` | none | `—` | attachment,read,write |
-| `arxiv` | none | `—` | attachment,read |
-| `crossref` | none | `—` | read,refs |
-| `openalex` | none | `—` | citing,read,refs,related |
-| `openlibrary` | none | `—` | read |
-| `uspto` | none | `—` | read |
-| `cnki` | none | `—` | read |
-| `douban` | none | `—` | read |
-| `scihub` | none | `—` | read |
-| `zlibrary` | none | `—` | read |
-| `doaj` | none | `—` | read |
-| `europepmc` | none | `—` | citing,read,refs |
-| `doab` | none | `—` | read |
-| `zenodo` | none | `—` | read |
-| `semanticscholar` | none | `—` | citing,read,refs,related |
-| `opencitations` | none | `—` | citing,refs |
+| `zotero_local` | none | `a local Zotero item key` | attachment,read,write |
+| `arxiv` | none | `an arXiv id (the stored key drops any version suffix)` | attachment,read |
+| `crossref` | none | `a DOI, doi:<DOI>, a doi.org URL or crossref:<DOI>` | read,refs |
+| `openalex` | none | `a DOI, a doi.org URL, an openalex.org work URL or a bare W-id` | citing,read,refs,related |
+| `openlibrary` | none | `an OL… id, or a /works/OL… / /books/OL… key` | read |
+| `uspto` | none | `a patent number` | read |
+| `cnki` | browser | `a CNKI result URL, or free text to run as a search` | read |
+| `douban` | browser | `a subject id, douban/<id>, subject/<id> or a Douban book URL` | read |
+| `scihub` | ddos-guard | `a DOI, doi:<DOI>, a doi.org URL or scihub/<DOI>` | read |
+| `zlibrary` | browser | `a book hash, book/<hash>, zlibrary/<path> or a Z-Library URL` | read |
+| `doaj` | none | `a DOI, doaj/<DOI>, a doi.org URL or a fulltext URL` | read |
+| `europepmc` | none | `a DOI, a PMC/PMID, europepmc/<id> or an article URL` | citing,read,refs |
+| `doab` | anubis | `a handle, doab/<handle> or a DOAB handle URL` | read |
+| `zenodo` | none | `a numeric record id, zenodo/<id>, a zenodo.org record URL or a DOI` | read |
+| `semanticscholar` | none | `a DOI, a 40-character paper id or a paper URL` | citing,read,refs,related |
+| `opencitations` | none | `a DOI, doi:<DOI>, a doi.org URL or opencitations:<DOI>` | citing,refs |
 | `sciencedirect` | cf | `a DOI, a PII or a ScienceDirect URL` | read |
 | `wiley` | cf | `a DOI, wiley:<DOI> or a Wiley article URL` | read |
 | `springer` | cf | `a DOI, springer:<DOI> or a SpringerLink article URL` | read |

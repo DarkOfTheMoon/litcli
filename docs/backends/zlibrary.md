@@ -3,9 +3,10 @@ Key: a book hash, book/<hash>, zlibrary/<path> or a Z-Library URL
 
 # Z-Library
 
-影子图书馆的图书检索 + 下载，只读、`item_type="book"`。公开副本，不是 OA 授权。页面 SSR，走统一 `HttpBackend`，
-不需要 Playwright。
+影子图书馆的图书检索 + 下载，只读、`item_type="book"`。公开副本，不是 OA 授权。页面 SSR，走与 scihub 共用的
+`Session` cookie 传输并自管节律，不需要 Playwright。
 
+- 不继承 `HttpBackend`，因此没有它的 `_throttle` 与 tenacity 重试。
 - 用前过站点「Checking your browser」工作量证明：从混淆串解出常量，标记位在摘要第 `int(常量[0], 16)` 字节，
   `sha1(常量+n)` 满足 `[i]==0xB0 && [i+1]==0x0B` 即通过；成功后写 `c_token`/`c_time` cookie 并重载。
 - 标记位按首个十六进制位取，所以 token 只对出题页面有效，不作跨页缓存。

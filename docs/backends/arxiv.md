@@ -1,5 +1,5 @@
 Gate: none
-Key: an arXiv id (a version suffix is dropped)
+Key: an arXiv id (the stored key drops any version suffix)
 
 # arXiv
 
@@ -11,5 +11,6 @@ arXiv 开放 API（Atom/XML）的元数据检索，只读；额外能给出 PDF 
 - 自由词走不转义的 `all:`（让 arXiv 按词 AND，用户的自然短语不会被当成精确串而 0 命中）。
 - `ti:`/`au:` 的值加引号：多词值（如 `Droniou, J.`）不加引号会变成全库裸 OR。
 - 年份翻译成 `submittedDate:[YYYY01010000 TO YYYY12312359]`，各条件用 `AND` 连。
-- key 去版本后缀（`2006.12345v1` → `2006.12345`）；`get` 用 `id:` 查，查不到抛 `KeyError`。
+- 请求里 key 原样进 `id:`（带版本也能命中）；只有存下的条目 key 去版本后缀（`2006.12345v1` → `2006.12345`），
+  `get` 查不到抛 `KeyError`。
 - `get_attachment` 直接下载 `arxiv.org/pdf/<id>`。

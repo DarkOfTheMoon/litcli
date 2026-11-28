@@ -4,8 +4,10 @@ Key: a book hash, book/<hash>, zlibrary/<path> or a Z-Library URL
 # Z-Library
 
 Book search and download from the shadow library, read-only, `item_type="book"`. Public copies, not an OA
-licence. The pages are server-rendered, so it uses the shared `HttpBackend` and needs no Playwright.
+licence. The pages are server-rendered, so it uses the `Session`/cookie transport shared with scihub, with its
+own pacing, and needs no Playwright.
 
+- It does not inherit `HttpBackend`, so it has neither its `_throttle` nor its tenacity retries.
 - Before use it passes the site's "Checking your browser" proof of work: the constant is decoded out of an
   obfuscated string, the marker byte sits at `int(constant[0], 16)` of the digest, and `sha1(constant+n)` passes
   when `[i]==0xB0 && [i+1]==0x0B`; success writes `c_token`/`c_time` cookies and reloads.

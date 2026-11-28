@@ -1,5 +1,5 @@
 Gate: none
-Key: an arXiv id (a version suffix is dropped)
+Key: an arXiv id (the stored key drops any version suffix)
 
 # arXiv
 
@@ -17,6 +17,6 @@ as attachments. Items are normalized by arXiv id.
 - `ti:`/`au:` values are quoted: an unquoted multi-word value (say `Droniou, J.`) becomes a bare OR over the
   whole corpus.
 - A year is translated into `submittedDate:[YYYY01010000 TO YYYY12312359]`, the parts joined with `AND`.
-- A key loses its version suffix (`2006.12345v1` → `2006.12345`); `get` queries by `id:` and raises
-  `KeyError` on a miss.
+- The key goes into an `id:` query as given (a version still matches); only the stored item key is shortened
+  (`2006.12345v1` → `2006.12345`), and `get` raises `KeyError` on a miss.
 - `get_attachment` downloads `arxiv.org/pdf/<id>` directly.

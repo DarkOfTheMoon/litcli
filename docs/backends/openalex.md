@@ -1,5 +1,5 @@
 Gate: none
-Key: a DOI, a bare W-id or an openalex.org work URL
+Key: a DOI, a doi.org URL, an openalex.org work URL or a bare W-id
 
 # OpenAlex
 
