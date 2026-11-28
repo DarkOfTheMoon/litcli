@@ -14,6 +14,7 @@ import unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from litcli import config
+from tests.doc_helpers import _fenced
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs" / "backends"
@@ -43,30 +44,6 @@ def _pinned(path):
     if len(lines) < 2 or not lines[0].startswith("Gate: ") or not lines[1].startswith("Key: "):
         raise AssertionError(f"{path}: the first two lines must be 'Gate: …' / 'Key: …'")
     return lines[0].removeprefix("Gate: ").strip(), lines[1].removeprefix("Key: ").strip()
-
-
-#: Both Markdown fence markers; a sample table is usually shown in one of them.
-_FENCE = ("```", "~~~")
-
-
-def _fenced(lines):
-    """Per line: True while inside a fence, the fence markers themselves included.
-
-    A fence only closes on its own marker, so a ``~~~`` line inside a ``` block does not end it.
-    """
-    flags = []
-    marker = None
-    for line in lines:
-        stripped = line.lstrip()
-        if marker is None:
-            marker = next((m for m in _FENCE if stripped.startswith(m)), None)
-            flags.append(marker is not None)
-        elif stripped.startswith(marker):
-            flags.append(True)
-            marker = None
-        else:
-            flags.append(True)
-    return flags
 
 
 def _header_line(lines, header, path):
@@ -142,22 +119,20 @@ class DocSetTest(unittest.TestCase):
                     self.assertEqual(key, cls.KEY_FORMS)
 
     def test_a_non_gated_gate_matches_its_mechanism(self):
-        # The invariant runs both ways: a ``browser`` gate needs a browser mechanism (the
-        # Playwright base, or the hand-rolled broker zlibrary names in CLASS_GATES), and nothing
-        # else non-gated carries a gate. Neither side is read back from the docs.
+        # The expected gate comes from the mechanism, never from the docs: a ``PlaywrightBackend``
+        # is ``browser``, the hand-rolled zlibrary broker is named in CLASS_GATES, the rest are
+        # ``none``. (The ``browser`` value in CLASS_GATES cannot change the outcome — zlibrary's
+        # base is ``Backend`` either way — so no separate biconditional is needed.)
         from litcli.backends._gated import GatedBackend
         from litcli.backends.playwright import PlaywrightBackend
 
         for name, cls in config._registry().items():
             if issubclass(cls, GatedBackend):
                 continue
-            browser = issubclass(cls, PlaywrightBackend) or CLASS_GATES.get(name) == "browser"
-            expected = "browser" if browser else CLASS_GATES.get(name, "none")
+            expected = "browser" if issubclass(cls, PlaywrightBackend) else CLASS_GATES.get(name, "none")
             for lang, suffix in LANGS:
                 with self.subTest(backend=name, lang=lang):
-                    gate = _pinned(DOCS / f"{name}{suffix}")[0]
-                    self.assertEqual(gate, expected)
-                    self.assertEqual(gate == "browser", browser)
+                    self.assertEqual(_pinned(DOCS / f"{name}{suffix}")[0], expected)
 
     def test_both_languages_pin_the_same_lines(self):
         for name in config._registry():
@@ -179,7 +154,8 @@ class DocSetTest(unittest.TestCase):
                 doc = (importlib.import_module(cls.__module__).__doc__ or "").strip()
                 self.assertGreaterEqual(len(doc), 120)
                 self.assertGreaterEqual(len(doc.splitlines()), 3)
-                self.assertGreaterEqual(len(re.findall(r"[.!?](?:\s|$)", doc + ".")), 2)
+                # ``e.g.``/``i.e.`` are not sentence ends; both lookbehinds are fixed length.
+                self.assertGreaterEqual(len(re.findall(r"(?<!e\.g)(?<!i\.e)[.!?](?:\s|$)", doc + ".")), 2)
 
     def test_the_index_has_one_row_per_backend(self):
         for index, suffix in INDEXES:
@@ -207,9 +183,17 @@ class DocSetTest(unittest.TestCase):
                     )
 
     def test_the_index_has_no_placeholder_left(self):
+        # Both spellings fail: the bare ``—`` and the backticked one, on the Key cell or anywhere
+        # else in the table (the generator writes ``none`` for a gate's real value).
         for index, _ in INDEXES:
-            with self.subTest(index=index):
-                self.assertNotIn("`—`", (DOCS / index).read_text(encoding="utf-8"))
+            path = DOCS / index
+            lines = path.read_text(encoding="utf-8").splitlines()
+            for line in lines[_header_line(lines, INDEX_HEADER, path) + 2 :]:
+                if not line.startswith("|"):
+                    break
+                with self.subTest(index=index, row=line[:60]):
+                    self.assertNotIn("—", line.strip().strip("|").split("|")[2])
+                    self.assertNotRegex(line, r"\|\s*—\s*\|")
 
 
 class AgentsTableTest(unittest.TestCase):
