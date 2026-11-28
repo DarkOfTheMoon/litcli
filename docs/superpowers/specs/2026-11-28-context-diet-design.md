@@ -191,7 +191,8 @@ Key: <该后端 normalize_key 真正产出的形态>
    `search.py` 留再导出。
 6. `survey.py`：先拆 `run_loop` 四块成模块函数，再按子命令拆成 `survey/` 包。
    `browser_broker.py`：先抽 `_served`，再拆 `browser_proc` / `browser_server` / `browser_client`，
-   `browser_broker` 留再导出。附带：`parser.py` 按子命令拆、`fetch.py` 拆 `probe` / `emit`。
+   `browser_broker` 留再导出。`browser.py` 同批拆成 `browser_nav` / `browser_fetch`，
+   `browser.py` 留 `Session` 与配置入口。附带：`parser.py` 按子命令拆、`fetch.py` 拆 `probe` / `emit`。
    **测试随拆**：`test_survey_run.py` 跟着 `survey/` 的模块边界切、`test_browser_broker.py` 跟着 broker
    的切法切、`test_cli_helpers.py` 的 655 行 `FetchFulltextTest` 拆成 fetch/emit/probe 三份、
    `test_browser.py` 按 SharedSession / 导航 / 下载切。源码与对应测试同一提交。
