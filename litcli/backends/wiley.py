@@ -434,9 +434,7 @@ class WileyBackend(GatedBackend):
         try:
             body = self._page(doi)
         except HttpError as e:
-            if e.status in (404, 410):
-                raise NotFound(f"[{self.name}] no such item: {key}") from e
-            raise
+            self._no_such_item(key, e)
         except BotWall:
             if not self.tdm_token:  # a gate is fatal only without the token route
                 raise
@@ -480,6 +478,12 @@ class WileyBackend(GatedBackend):
             return response.content, ""
         return None, ""
 
+    def _no_such_item(self, key: str, e: HttpError):
+        """Answer 404/410 as ``NotFound`` and re-raise the rest (both read paths share it)."""
+        if e.status in (404, 410):
+            raise NotFound(f"[{self.name}] no such item: {key}") from e
+        raise
+
     def get_attachment(self, key: str) -> bytes:
         """Download the article PDF (an entitled session, or the TDM token, serves it)."""
         doi = normalize_key(key)[4:]
@@ -493,6 +497,8 @@ class WileyBackend(GatedBackend):
             if not tdm_reason:
                 raise
             raise Unavailable(tdm_reason) from None
+        except HttpError as e:  # ``HttpError`` is an ``Unavailable``, so this must come first
+            self._no_such_item(key, e)
         if not url:
             raise Paywalled(tdm_reason or (
                 f"[{self.name}] the article page carries no PDF link "
@@ -500,6 +506,8 @@ class WileyBackend(GatedBackend):
         try:
             # The item URL is where an unentitled session would have landed anyway.
             return self._gated_download(url, page, f"{_SITE}/doi/{urllib.parse.quote(doi)}")
+        except HttpError as e:  # before ``Unavailable``: ``HttpError`` is one
+            self._no_such_item(key, e)
         except Unavailable:
             # The token's answer is the more useful one when the page route is gated too.
             if not tdm_reason:

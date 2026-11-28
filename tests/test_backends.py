@@ -26,6 +26,14 @@ class TestZoteroParse(unittest.TestCase):
         self.assertEqual(zotero_local.first_digit_year("2002"), "2002")
         self.assertEqual(zotero_local.first_digit_year("n/a"), "")
         self.assertEqual(zotero_local.first_digit_year(""), "")
+        self.assertEqual(zotero_local.first_digit_year("circa 2020"), "2020")
+
+    def test_creator_shapes(self):
+        # Zotero sends a dict per creator; an org has only ``name``, and an empty one must go.
+        self.assertIsNone(zotero_local._parse_creator("Smith"))
+        self.assertEqual(zotero_local._parse_creator({"name": "NASA"}),
+                         {"family": "NASA", "given": ""})
+        self.assertIsNone(zotero_local._parse_creator({"lastName": "", "firstName": ""}))
 
     def test_to_zotero_json(self):
         it = zotero_local._item_to_academic(self.data)

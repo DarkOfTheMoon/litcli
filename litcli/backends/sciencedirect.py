@@ -427,8 +427,10 @@ class ScienceDirectBackend(GatedBackend):
         # A 302 is the expected answer, so it must not be treated as an error.
         response = self.fetch(url, follow_redirects=False, raise_for_status=False)
         if response.status_code == 403:
-            # The DOI hop is gated too: report it as the wall, not a bare status.
-            raise BotWall(self.BLOCK_MSG)
+            # The DOI hop is gated too: name the hop, so the 403 is not read as the article's
+            # own wall, then give the wall's remedy.
+            raise BotWall(f"[{self.name}] doi.org answered 403 resolving {doi} to a PII — the "
+                          f"resolver hop is behind the gate: {self.BLOCK_MSG}")
         if response.status_code >= 400:
             raise for_status(response.status_code,
                              f"[{self.name}] HTTP {response.status_code} resolving DOI {doi}")
