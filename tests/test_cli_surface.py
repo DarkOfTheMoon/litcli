@@ -66,11 +66,12 @@ class CliSurfaceTest(unittest.TestCase):
     def test_every_command_is_dispatched(self):
         """A parser entry with no handler fails nothing until someone runs it — pin the wiring.
 
-        ``_DISPATCH`` is the only thing ``main`` reads, so it is pinned directly: every parser
-        entry must have an entry there and every entry must resolve to a handler. A table built
-        from the handler dicts would pass even with its own key dropped.
+        ``_DISPATCH`` is the only thing ``main`` reads, so it is pinned directly and in both
+        directions: the table and the parser must name the same commands, and every entry must
+        resolve to a handler. A table built from the handler dicts would pass with its own key
+        dropped, and a stale key with no parser command would pass the one-way check.
         """
-        self.assertEqual(set(_subparsers(self.parser)) - set(cli._DISPATCH), set())
+        self.assertEqual(set(cli._DISPATCH), set(_subparsers(self.parser)))
         for cmd, (table, attr) in cli._DISPATCH.items():
             with self.subTest(cmd):
                 if table is None:  # a direct command: ``main`` calls it from the top-level map

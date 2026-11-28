@@ -57,12 +57,24 @@ class PrefixFallbackTest(unittest.TestCase):
     def test_the_override_still_answers_today(self):
         self.assertEqual(sciencedirect.normalize_key(f"sciencedirect:{DOI}"), f"doi:{DOI}")
 
+    def test_the_override_message_text_is_pinned(self):
+        # The wording behind the override, by bytes: the forms-pinning test above cannot see it.
+        with self.assertRaises(BadInput) as empty:
+            sciencedirect.normalize_key("  ")
+        self.assertEqual(str(empty.exception), "[sciencedirect] empty key")
+        with self.assertRaises(BadInput) as junk:
+            sciencedirect.normalize_key("hello world")
+        self.assertEqual(str(junk.exception),
+                         "[sciencedirect] not a DOI, PII or ScienceDirect URL: 'hello world'")
+
     def test_the_inherited_method_falls_back_to_the_prefix(self):
-        # With the override gone the inherited method must still label the site and strip the
-        # prefix, not answer "[] empty key" or keep ``sciencedirect:`` in the key.
+        # With the override gone the inherited method must still label the site, not answer
+        # "[] empty key".
         with mock.patch.object(sciencedirect.ScienceDirectBackend, "normalize_key",
                                GatedBackend.normalize_key):
             backend = sciencedirect.ScienceDirectBackend()
+            # ``doi_from`` strips ``[a-z]+:`` on its own, so this line would also hold without
+            # the fallback; the empty key below is the guard.
             self.assertEqual(backend.normalize_key(f"sciencedirect:{DOI}"), f"doi:{DOI}")
             with self.assertRaises(BadInput) as ctx:
                 backend.normalize_key("sciencedirect:")
