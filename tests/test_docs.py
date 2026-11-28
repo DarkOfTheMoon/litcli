@@ -3,6 +3,7 @@
 Two entry docs are two places to forget: a backend added to one, a command renamed in the other.
 These tests pin the inventories and the language switch; prose is free to differ.
 """
+
 import glob
 import os
 import pathlib
@@ -24,8 +25,8 @@ _BACKEND_RE = re.compile(r"--backend\s+([a-z\\\\|]+)")
 # The backend table's first column is the surviving inventory now that the "what is fetched" column
 # lives in docs/backends/: backends are written there as bare code spans, joined by a middle dot.
 # Only the table under this header counts — a name merely mentioned in prose must not stand in for
-# a missing row.
-_TABLE_HEADER_RE = re.compile(r"^\|\s*(?:Backend|后端)\s*\|", re.MULTILINE)
+# a missing row. The second cell tells the inventory apart from a look-alike table.
+_TABLE_HEADER_RE = re.compile(r"^\|\s*(?:Backend|后端)\s*\|\s*(?:Capability|能力)\s*\|")
 _BARE_CODE_RE = re.compile(r"`([a-z_]+)`")
 #: The documented alias for the registry's ``zotero_local``.
 _BACKEND_ALIASES = {"zotero": "zotero_local"}
@@ -40,18 +41,26 @@ def _commands(text):
     return set(_COMMAND_RE.findall(text))
 
 
-def _table_backends(text, registry):
-    """Names in the first column of the backend table; ``registry`` is kept for the call sites."""
+def _table_backend_names(text):
+    """Names in the first column of the backend table, in file order (duplicates kept)."""
     lines = text.splitlines()
     start = next((i for i, line in enumerate(lines) if _TABLE_HEADER_RE.match(line)), None)
     if start is None:
-        return set()
-    names = set()
-    for line in lines[start + 2:]:  # skip the header and its --- separator
+        return []
+    names = []
+    for line in lines[start + 2 :]:  # skip the header and its --- separator
         if not line.startswith("|"):
             break
-        names.update(_BARE_CODE_RE.findall(line.split("|")[1]))
-    return {_BACKEND_ALIASES.get(n, n) for n in names}
+        # One name per alias spelling, so the zotero row's alias + key counts once, while a whole
+        # duplicated row still shows up twice.
+        cells = {_BACKEND_ALIASES.get(n, n) for n in _BARE_CODE_RE.findall(line.split("|")[1])}
+        names.extend(sorted(cells))
+    return names
+
+
+def _table_backends(text, registry):
+    """The set form; ``registry`` is kept for the call sites."""
+    return set(_table_backend_names(text))
 
 
 def _backends(text, registry):
@@ -120,16 +129,32 @@ class BackendTableParseTest(unittest.TestCase):
 
     def test_a_name_outside_the_table_does_not_count(self):
         # `ieee` is mentioned in prose and in another table; only the backend table's row counts.
-        text = ("`ieee` in prose\n\n| Command | Note |\n|---|---|\n| `ieee` | elsewhere |\n\n"
-                "| Backend | Capability | Entitlement |\n|---|---|---|\n| `arxiv` | read | free |\n")
+        text = (
+            "`ieee` in prose\n\n| Command | Note |\n|---|---|\n| `ieee` | elsewhere |\n\n"
+            "| Backend | Capability | Entitlement |\n|---|---|---|\n| `arxiv` | read | free |\n"
+        )
         self.assertEqual(_table_backends(text, config._registry()), {"arxiv"})
 
     def test_the_chinese_header_and_the_alias_are_understood(self):
         text = "| 后端 | 能力 | 授权 |\n|---|---|---|\n| `zotero`（注册表键 `zotero_local`） | 读 | 本机库 |\n"
         self.assertEqual(_table_backends(text, config._registry()), {"zotero_local"})
 
+    def test_a_look_alike_header_above_the_table_is_skipped(self):
+        text = (
+            "| Backend | Note |\n|---|---|\n| `ieee` | a compatibility table |\n\n"
+            "| Backend | Capability | Entitlement |\n|---|---|---|\n| `arxiv` | read | free |\n"
+        )
+        self.assertEqual(_table_backends(text, config._registry()), {"arxiv"})
+
     def test_a_missing_table_parses_as_empty(self):
         self.assertEqual(_table_backends("only `ieee` prose", config._registry()), set())
+
+    def test_duplicate_rows_are_kept_by_the_name_list(self):
+        text = (
+            "| Backend | Capability | Entitlement |\n|---|---|---|\n"
+            "| `arxiv` | read | free |\n| `arxiv` | read | free |\n"
+        )
+        self.assertEqual(_table_backend_names(text), ["arxiv", "arxiv"])
 
 
 class ReadmeParityTest(unittest.TestCase):
@@ -160,7 +185,8 @@ class ReadmeParityTest(unittest.TestCase):
         # here, so that is where a dropped backend must show up.
         registry = config._registry()
         for text in (self.zh, self.en):
-            self.assertEqual(_table_backends(text, registry), set(registry))
+            # Sorted lists, not sets: a duplicated row must fail too.
+            self.assertEqual(sorted(_table_backend_names(text)), sorted(registry))
 
 
 class ContextBudgetTest(unittest.TestCase):
@@ -169,7 +195,9 @@ class ContextBudgetTest(unittest.TestCase):
     def test_the_tree_is_within_the_context_budget(self):
         result = subprocess.run(
             [sys.executable, os.path.join(ROOT, "scripts", "context_cost.py"), "--check"],
-            cwd=ROOT, capture_output=True, text=True,
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 

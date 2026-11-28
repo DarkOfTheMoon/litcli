@@ -1,12 +1,17 @@
 """Pin the backend docs and the AGENTS.md table to the registry.
 
-Every backend has a class, an entry in the always-loaded index and a pair of docs. The three can
-only drift apart when one is added or removed: each test below names the side that lost a row.
+Every backend has a class, an entry in the always-loaded index and a pair of docs. Each side is
+edited on its own, so each test below names the side that drifted from the registry.
 """
+
 import importlib
+import importlib.util
 import pathlib
 import re
+import sys
 import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from litcli import config
 
@@ -14,17 +19,27 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs" / "backends"
 AGENTS = ROOT / "AGENTS.md"
 AGENTS_HEADER = "| Backend | Module | Base | Gate | Capability |"
-GATES = {"cf", "waf", "anubis", "altcha", "ddos-guard", "browser", "none"}
+#: The index renders its own header; scoping to it keeps a stray table from standing in.
+INDEX_HEADER = "| Backend | Gate | Key | Capability |"
+_spec = importlib.util.spec_from_file_location("docs_index", ROOT / "scripts" / "docs_index.py")
+docs_index = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(docs_index)
+GATES = docs_index.GATES
+#: The three non-gated kinds no class constant carries (a hand-written challenge or a login wall);
+#: cnki / douban follow their ``PlaywrightBackend`` base and everything else has no gate.
+CLASS_GATES = {"scihub": "ddos-guard", "doab": "anubis", "zlibrary": "browser"}
 #: Both languages of a doc carry the same two pinned lines; a lost line must fail in either.
 LANGS = (("zh", ".md"), ("en", ".en.md"))
 #: An index row links the backend name to its doc; the name and the link are what must match.
-_INDEX_ROW_RE = re.compile(r"^\| \[`([a-z_]+)`\]\(", re.MULTILINE)
+_INDEX_ROW_RE = re.compile(r"^\| \[`([a-z][a-z0-9_-]*)`\]\(([a-z0-9_.-]+)\) \|")
 
 
 def _pinned(path):
+    """A doc's pinned Gate and Key; the prefixes are asserted so a bare ``Key:`` cannot pass."""
     lines = path.read_text(encoding="utf-8").splitlines()
-    return (lines[0].removeprefix("Gate: ").strip(),
-            lines[1].removeprefix("Key: ").strip())
+    if len(lines) < 2 or not lines[0].startswith("Gate: ") or not lines[1].startswith("Key: "):
+        raise AssertionError(f"{path}: the first two lines must be 'Gate: …' / 'Key: …'")
+    return lines[0].removeprefix("Gate: ").strip(), lines[1].removeprefix("Key: ").strip()
 
 
 def _agents_rows():
@@ -32,10 +47,23 @@ def _agents_rows():
     lines = AGENTS.read_text(encoding="utf-8").splitlines()
     start = lines.index(AGENTS_HEADER)
     rows = []
-    for line in lines[start + 2:]:
+    for line in lines[start + 2 :]:
         if not line.startswith("|"):
             break
         rows.append([cell.strip().strip("`") for cell in line.strip().strip("|").split("|")])
+    return rows
+
+
+def _index_rows(index):
+    """``(name, link target)`` per row under the index's table header; ``None`` if malformed."""
+    lines = (DOCS / index).read_text(encoding="utf-8").splitlines()
+    start = lines.index(INDEX_HEADER)
+    rows = []
+    for line in lines[start + 2 :]:
+        if not line.startswith("|"):
+            break
+        match = _INDEX_ROW_RE.match(line)
+        rows.append(match.groups() if match else None)
     return rows
 
 
@@ -48,7 +76,9 @@ class DocSetTest(unittest.TestCase):
 
     def test_no_doc_without_a_registered_backend(self):
         docs = {p.stem for p in DOCS.glob("*.md") if not p.name.endswith(".en.md")}
+        twins = {p.name[: -len(".en.md")] for p in DOCS.glob("*.en.md")}
         self.assertEqual(docs - {"README"}, set(config._registry()))
+        self.assertEqual(twins - {"README"}, set(config._registry()))
 
     def test_gate_is_from_the_closed_set(self):
         for name in config._registry():
@@ -56,14 +86,29 @@ class DocSetTest(unittest.TestCase):
                 with self.subTest(backend=name, lang=lang):
                     self.assertIn(_pinned(DOCS / f"{name}{suffix}")[0], GATES)
 
-    def test_gated_backend_gate_matches_the_class(self):
+    def test_gated_backend_gate_and_key_match_the_class(self):
         from litcli.backends._gated import GatedBackend
+
         for name, cls in config._registry().items():
             if not issubclass(cls, GatedBackend):
                 continue
             for lang, suffix in LANGS:
                 with self.subTest(backend=name, lang=lang):
-                    self.assertEqual(_pinned(DOCS / f"{name}{suffix}")[0], cls.GATE_KIND)
+                    gate, key = _pinned(DOCS / f"{name}{suffix}")
+                    self.assertEqual(gate, cls.GATE_KIND)
+                    self.assertEqual(key, cls.KEY_FORMS)
+
+    def test_a_non_gated_gate_matches_its_mechanism(self):
+        from litcli.backends._gated import GatedBackend
+        from litcli.backends.playwright import PlaywrightBackend
+
+        for name, cls in config._registry().items():
+            if issubclass(cls, GatedBackend):
+                continue
+            expected = "browser" if issubclass(cls, PlaywrightBackend) else CLASS_GATES.get(name, "none")
+            for lang, suffix in LANGS:
+                with self.subTest(backend=name, lang=lang):
+                    self.assertEqual(_pinned(DOCS / f"{name}{suffix}")[0], expected)
 
     def test_both_languages_pin_the_same_lines(self):
         for name in config._registry():
@@ -84,36 +129,37 @@ class DocSetTest(unittest.TestCase):
                 self.assertGreaterEqual(len(doc.strip().splitlines()), 3)
 
     def test_the_index_has_one_row_per_backend(self):
-        for index in ("README.md", "README.en.md"):
+        for index, suffix in (("README.md", ".md"), ("README.en.md", ".en.md")):
             with self.subTest(index=index):
-                text = (DOCS / index).read_text(encoding="utf-8")
-                self.assertEqual(_INDEX_ROW_RE.findall(text), list(config._registry()))
+                expected = [(name, name + suffix) for name in config._registry()]
+                self.assertEqual(_index_rows(index), expected)
 
     def test_the_index_has_no_placeholder_left(self):
         for index in ("README.md", "README.en.md"):
             with self.subTest(index=index):
-                self.assertNotIn("| — |", (DOCS / index).read_text(encoding="utf-8"))
+                self.assertNotIn("`—`", (DOCS / index).read_text(encoding="utf-8"))
 
 
 class AgentsTableTest(unittest.TestCase):
     def test_the_agents_table_is_the_registry(self):
-        # Both directions: a missing row and a row for a backend nobody registered must both fail.
-        self.assertEqual(sorted(row[0] for row in _agents_rows()), sorted(config._registry()))
+        # Order and duplicates too, not just membership: one row per backend in registry order.
+        self.assertEqual([row[0] for row in _agents_rows()], list(config._registry()))
 
     def test_every_agents_row_matches_its_class_and_doc(self):
         rows = {row[0]: row for row in _agents_rows()}
         for name, cls in config._registry().items():
             with self.subTest(backend=name):
-                _, module, base, gate, capability = rows[name]
+                row = rows[name]
+                self.assertEqual(len(row), 5, row)
+                _, module, base, gate, capability = row
                 self.assertEqual(module, cls.__module__.rsplit(".", 1)[-1])
                 self.assertEqual(base, cls.__bases__[0].__name__)
-                self.assertEqual(sorted(filter(None, capability.split(","))),
-                                 sorted(cls.capabilities.fget(cls)))
-                # Non-gated gates (browser / ddos-guard / anubis) have no class attribute; the
-                # doc's own pinned line is the only source for those.
+                self.assertEqual(
+                    sorted(c.strip() for c in capability.split(",") if c.strip()), sorted(cls.capabilities.fget(cls))
+                )
+                # Non-gated gates have no class attribute; the doc's own pinned line is the source.
                 for lang, suffix in LANGS:
-                    self.assertEqual(gate, _pinned(DOCS / f"{name}{suffix}")[0],
-                                     f"{lang} doc: {name}{suffix}")
+                    self.assertEqual(gate, _pinned(DOCS / f"{name}{suffix}")[0], f"{lang} doc: {name}{suffix}")
 
 
 if __name__ == "__main__":
