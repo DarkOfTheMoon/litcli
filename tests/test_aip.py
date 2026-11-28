@@ -9,10 +9,8 @@ from litcli.backends._cf_gate import is_challenge_page as is_block_page
 from litcli.backends.aip import (
     AipBackend,
     extract_pdf_url,
-    is_open_access,
     normalize_key,
     page_to_item,
-    parse_cookie,
 )
 from litcli.errors import BadInput, BotWall, Paywalled
 from tests.http_stub import speed_up, stub
@@ -111,10 +109,14 @@ class ExtractPdfUrlTest(unittest.TestCase):
 
 
 class PageToItemTest(unittest.TestCase):
-    def test_a_title_tag_is_the_last_resort(self):
-        item = page_to_item("<html><head><title>Tag Title | AIP Publishing</title></head></html>",
-                            "url:x")
-        self.assertEqual(item.title, "Tag Title")
+    def test_citation_meta(self):
+        item = page_to_item(CITATION_PAGE, f"doi:{DOI}", URL)
+        self.assertEqual(item.title, "Meta Carried Title")
+        self.assertEqual(item.container_title, "Physics of Fluids")
+        self.assertEqual(item.page, "55-66")
+        self.assertEqual(item.year, "1995")
+        self.assertEqual(item.doi, DOI)
+        self.assertEqual(item.item_type, "article")
 
 
 class MarkerTest(unittest.TestCase):
@@ -123,20 +125,18 @@ class MarkerTest(unittest.TestCase):
         self.assertTrue(is_block_page("", 403))
         self.assertFalse(is_block_page(CITATION_PAGE, 200))
 
-    def test_only_aip_cookie_rows_are_kept(self):
-        raw = ("pubs.aip.org\tTRUE\t/\tTRUE\t0\tcf_clearance\tabc\n"
-               ".example.com\tTRUE\t/\tTRUE\t0\tx\ty")
-        self.assertEqual(parse_cookie(raw), {"cf_clearance": "abc"})
-
 
 class OpenAccessMarkerTest(unittest.TestCase):
+    def is_open_access(self, page):
+        return AipBackend().is_open_access(page)
+
     def test_a_paywalled_page_is_not(self):
-        self.assertFalse(is_open_access(CITATION_PAGE))
+        self.assertFalse(self.is_open_access(CITATION_PAGE))
 
     def test_a_bare_cc_link_from_a_related_card_is_not_open_access(self):
         page = CITATION_PAGE.replace(
             "</head>", '<a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a></head>')
-        self.assertFalse(is_open_access(page))
+        self.assertFalse(self.is_open_access(page))
 
 
 class BackendTest(unittest.TestCase):
@@ -148,6 +148,10 @@ class BackendTest(unittest.TestCase):
         rec = stub(self.be, (200, CITATION_PAGE))
         self.assertEqual(self.be.get(f"url:{URL}").title, "Meta Carried Title")
         self.assertEqual(rec.urls, [URL])
+
+    def test_a_url_key_becomes_a_doi_key_once_the_page_names_it(self):
+        stub(self.be, (200, CITATION_PAGE))
+        self.assertEqual(self.be.get(f"url:{URL}").key, f"doi:{DOI}")
 
     def test_a_page_without_a_pdf_link_falls_back_to_the_doi_rewrite(self):
         rec = stub(self.be, (302, "", {"location": URL}), (200, DC_PAGE))
@@ -168,12 +172,6 @@ class BackendTest(unittest.TestCase):
     def test_search_not_found_returns_nothing(self):
         stub(self.be, (404, "x"))
         self.assertEqual(self.be.search(DOI), [])
-
-    def test_an_html_answer_without_a_session_names_the_missing_cookie(self):
-        stub(self.be, (200, CITATION_PAGE), (200, "<html>the article page</html>"))
-        with self.assertRaises(Paywalled) as ctx:
-            self.be.get_attachment(f"url:{URL}")
-        self.assertIn("holds no clearance cookie", str(ctx.exception))
 
     def test_an_html_answer_with_a_session_names_the_entitlement(self):
         be = AipBackend(cookie="cf_clearance=abc", user_agent="UA/1")
@@ -221,6 +219,12 @@ class BackendTest(unittest.TestCase):
 
 
 class ConstructionTest(unittest.TestCase):
+    def test_a_cookie_without_a_user_agent_is_refused(self):
+        with self.assertRaises(RuntimeError) as ctx:
+            AipBackend(cookie="a=1")
+        self.assertIn("user_agent", str(ctx.exception))
+        self.assertIn("AIP clearance cookie", str(ctx.exception))
+
     def test_a_cookie_pair_is_sent_with_every_request(self):
         be = AipBackend(cookie="cf_clearance=abc", user_agent="UA/1")
         speed_up(be)
