@@ -25,6 +25,7 @@ class TestZoteroParse(unittest.TestCase):
         self.assertEqual(zotero_local.first_digit_year("2020-03-12"), "2020")
         self.assertEqual(zotero_local.first_digit_year("2002"), "2002")
         self.assertEqual(zotero_local.first_digit_year("n/a"), "")
+        self.assertEqual(zotero_local.first_digit_year(""), "")
 
     def test_to_zotero_json(self):
         it = zotero_local._item_to_academic(self.data)
