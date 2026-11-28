@@ -20,6 +20,12 @@ EN = os.path.join(ROOT, "README.en.md")
 
 _COMMAND_RE = re.compile(r"`litcli\s+([a-z][a-z-]*)")
 _BACKEND_RE = re.compile(r"--backend\s+([a-z\\\\|]+)")
+# The backend table's first column is the surviving inventory now that the "what is fetched" column
+# lives in docs/backends/: backends are written there as bare code spans, joined by a middle dot.
+_TABLE_CELL_RE = re.compile(r"^\|([^|]*)\|", re.MULTILINE)
+_BARE_CODE_RE = re.compile(r"`([a-z_]+)`")
+#: The documented alias for the registry's ``zotero_local``.
+_BACKEND_ALIASES = {"zotero": "zotero_local"}
 
 
 def _read(path):
@@ -31,9 +37,18 @@ def _commands(text):
     return set(_COMMAND_RE.findall(text))
 
 
+def _table_backends(text, registry):
+    known = set(registry) | set(_BACKEND_ALIASES)
+    names = set()
+    for cell in _TABLE_CELL_RE.findall(text):
+        names.update(_BARE_CODE_RE.findall(cell))
+    return {_BACKEND_ALIASES.get(n, n) for n in names if n in known}
+
+
 def _backends(text, registry):
     names = {n for group in _BACKEND_RE.findall(text) for n in group.split("\\|")}
-    return {n for n in names if n in registry}
+    names = {_BACKEND_ALIASES.get(n, n) for n in names}
+    return {n for n in names if n in registry} | _table_backends(text, registry)
 
 
 def _headings(text, marks):
@@ -113,6 +128,13 @@ class ReadmeParityTest(unittest.TestCase):
         for text in (self.zh, self.en):
             for name in _backends(text, registry):
                 self.assertIn(name, registry)
+
+    def test_backend_table_lists_every_backend(self):
+        # Per-backend detail moved into docs/backends/; the table's first column is all that is left
+        # here, so that is where a dropped backend must show up.
+        registry = config._registry()
+        for text in (self.zh, self.en):
+            self.assertEqual(_table_backends(text, registry), set(registry))
 
 
 class BrowserProfileDocTest(unittest.TestCase):
