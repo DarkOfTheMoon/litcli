@@ -12,10 +12,13 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+from dataclasses import replace
 from typing import ClassVar
 from unittest import mock
 
+import litcli.cli as cli
 from litcli.backends.base import Backend, NotSupportedError
+from litcli.commands.data import render_tree
 from litcli.commands.keys import arxiv_id_from_key, normalize_export_key, normalize_related_key
 from litcli.commands.parser import build_parser
 from litcli.commands.render import present, print_items
@@ -282,22 +285,23 @@ class PrintItemsTest(unittest.TestCase):
 
 
 class RenderTreeTest(unittest.TestCase):
-    def test_nesting_indents_by_depth(self):
-        import litcli.commands.data as data
-
+    def test_siblings_branch_and_nesting_indents_by_depth(self):
         nodes = [{"key": "A", "name": "alpha", "parent": ""},
                  {"key": "B", "name": "beta", "parent": "A"},
+                 {"key": "D", "name": "delta", "parent": "A"},
                  {"key": "C", "name": "gamma", "parent": "B"}]
-        self.assertEqual(data.render_tree(nodes),
-                         "  └─ alpha  (A)\n     └─ beta  (B)\n        └─ gamma  (C)")
+        self.assertEqual(render_tree(nodes),
+                         "  └─ alpha  (A)\n     ├─ beta  (B)\n     │  └─ gamma  (C)\n     └─ delta  (D)")
 
     def test_a_cycle_and_an_empty_tree_stop(self):
-        import litcli.commands.data as data
-
         cycle = [{"key": "A", "name": "alpha", "parent": "B"},
                  {"key": "B", "name": "beta", "parent": "A"}]
-        self.assertEqual(data.render_tree(cycle), "")
-        self.assertEqual(data.render_tree([]), "")
+        self.assertEqual(render_tree(cycle), "")
+        self.assertEqual(render_tree([]), "")
+        # A node listed twice must not be walked twice (the ``seen`` guard).
+        twice = [{"key": "A", "name": "alpha", "parent": ""},
+                 {"key": "B", "name": "beta", "parent": "A"}] * 2
+        self.assertEqual(render_tree(twice), "  ├─ alpha  (A)\n  │  ├─ beta  (B)")
 
 
 class ExportTest(unittest.TestCase):
@@ -307,11 +311,9 @@ class ExportTest(unittest.TestCase):
                             creators=[{"family": "Smith", "given": "Jo"}], year="2020")
 
         def get(self, key):
-            return self.item
+            return replace(self.item, key=key)
 
     def _run(self, argv):
-        import litcli.cli as cli
-
         buf, err = io.StringIO(), io.StringIO()
         with mock.patch("litcli.commands.keys.get_backend", return_value=self._Store()), \
                 contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
@@ -333,7 +335,8 @@ class ExportTest(unittest.TestCase):
     def test_csljson_lists_one_entry_per_key(self):
         rc, out, err = self._run(["export", "K1", "K2", "--format", "csljson"])
         self.assertEqual((rc, err), (0, ""))
-        self.assertEqual([i["title"] for i in json.loads(out)], ["A title"] * 2)
+        # Distinct ids prove each key was fetched, not the first one twice.
+        self.assertEqual([(i["id"], i["title"]) for i in json.loads(out)], [("K1", "A title"), ("K2", "A title")])
 
 
 class BrokenPipeTest(unittest.TestCase):
