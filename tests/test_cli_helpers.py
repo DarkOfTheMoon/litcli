@@ -301,8 +301,6 @@ class RenderTreeTest(unittest.TestCase):
 
 
 class ExportTest(unittest.TestCase):
-    """``export`` keeps one output shape per format; only backend construction is stubbed."""
-
     class _Store:
         name = "zotero_local"
         item = AcademicItem(source="zotero", key="K1", title="A title", item_type="article",
