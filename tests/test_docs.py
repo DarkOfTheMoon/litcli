@@ -7,6 +7,7 @@ import glob
 import os
 import pathlib
 import re
+import subprocess
 import sys
 import unittest
 
@@ -135,6 +136,17 @@ class ReadmeParityTest(unittest.TestCase):
         registry = config._registry()
         for text in (self.zh, self.en):
             self.assertEqual(_table_backends(text, registry), set(registry))
+
+
+class ContextBudgetTest(unittest.TestCase):
+    """No file may grow past its budget unnoticed: the checker is the one gate over the whole tree."""
+
+    def test_the_tree_is_within_the_context_budget(self):
+        result = subprocess.run(
+            [sys.executable, os.path.join(ROOT, "scripts", "context_cost.py"), "--check"],
+            cwd=ROOT, capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 class BrowserProfileDocTest(unittest.TestCase):
