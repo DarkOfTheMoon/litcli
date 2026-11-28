@@ -450,9 +450,15 @@ class ScienceDirectBackendTest(unittest.TestCase):
 class CookieTest(unittest.TestCase):
     """A session entitled in the user's browser is carried in as a ``Cookie`` header."""
 
-    def test_header_string_is_parsed_and_trimmed(self):
+    def test_header_string_and_elsevier_rows_are_parsed(self):
         got = parse_cookie("Cookie: cf_clearance=abc; SD_SESSION=xyz;")
         self.assertEqual(got, {"cf_clearance": "abc", "SD_SESSION": "xyz"})
+        # Either Elsevier host may carry the session (the bare zone too); other sites' rows drop.
+        raw = ("# Netscape HTTP Cookie File\n"
+               ".sciencedirect.com\tTRUE\t/\tTRUE\t0\tSD_SESSION\tsess\n"
+               ".example.com\tTRUE\t/\tTRUE\t0\tOTHER\tno\n"
+               ".elsevier.com\tTRUE\t/\tTRUE\t0\tcf_clearance\tclr\n")
+        self.assertEqual(parse_cookie(raw), {"SD_SESSION": "sess", "cf_clearance": "clr"})
 
     def test_blank_and_comments_are_skipped(self):
         self.assertEqual(parse_cookie("\n# c\n \n"), {})
