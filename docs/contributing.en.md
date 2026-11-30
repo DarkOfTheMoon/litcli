@@ -11,8 +11,10 @@ releasing. Architecture and the backend index live in [`AGENTS.md`](../AGENTS.md
 proxy / explicit timeouts), retries go to `tenacity` (exponential backoff on 429 and 5xx), site pacing goes to
 `pyrate-limiter`, HTML/XML parsing goes to `lxml`; `tomllib`, `subprocess` and other standard-library modules
 are used as they are. The selection criterion is "does it solve the problem well", not the dependency count.
-The local Python is 3.12. Production uses a standard package install (`pyproject.toml` declares the entry
-point `litcli = "litcli.cli:main"`); **the local Python 3.12 is subject to PEP 668 (externally-managed)**, so
+The package needs Python >= 3.15 (`requires-python`; CI runs 3.15.2 only) and the local system Python is 3.12,
+so install a 3.15 and run `python3` from it (`uv python install 3.15`, or the distribution package).
+Production uses a standard package install (`pyproject.toml` declares the entry
+point `litcli = "litcli.cli:main"`); **the system Python is subject to PEP 668 (externally-managed)**, so
 `install.sh` uses **`pip install --break-system-packages --user .` (not editable)**: the install
 **copies** the source into a frozen snapshot under `~/.local`, decoupling the production `litcli` from the
 repo source (source edits during production do not touch the installed version); re-run the install to publish

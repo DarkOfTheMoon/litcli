@@ -65,7 +65,7 @@ survive upgrades and are kept on uninstall.
 **From source** (to change code or run the tests):
 
 ```bash
-pip install .                        # into the current environment (venv, Python 3.11+)
+pip install .                        # into the current environment (venv, Python 3.15+)
 ./install.sh                         # Debian/Ubuntu PEP 668: --user snapshot into ~/.local
 export PATH="$HOME/.local/bin:$PATH"  # if ~/.local/bin is not on PATH yet (persist it in your shell rc)
 litcli backends                      # self-test: configured backends and their capabilities

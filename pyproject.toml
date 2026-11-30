@@ -14,7 +14,7 @@ description = "通用学术 CLI:后端无关的领域库 + 可插拔多后端(�
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.11"
+requires-python = ">=3.15"
 dependencies = [
   "httpx[http2]>=0.27",   # transport: pooling, HTTP/2, proxy, explicit timeouts
   "tenacity>=8.2",        # retry policy for 429/5xx/transport errors
@@ -27,9 +27,7 @@ keywords = ["zotero", "arxiv", "academic", "cli", "csl"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.11",
-  "Programming Language :: Python :: 3.12",
-  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.15",
   "Environment :: Console",
   "Operating System :: Microsoft :: Windows",
   "Operating System :: POSIX :: Linux",

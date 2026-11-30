@@ -9,7 +9,8 @@
 
 **依赖不是约束**：网络层统一走 `httpx`（连接池 / HTTP/2 / 代理 / 显式超时），重试交 `tenacity`（429 与
 5xx 指数退避），站点节律交 `pyrate-limiter`，HTML/XML 解析交 `lxml`；`tomllib`、`subprocess` 等标准库照用。
-选型标准是「能不能把事解决好」，不比依赖数量。本机 Python 是 3.12。生产走标准包安装（`pyproject.toml`
+选型标准是「能不能把事解决好」，不比依赖数量。包要求 Python ≥ 3.15（`requires-python`，CI 只跑 3.15.2），
+本机系统 Python 是 3.12、需另装 3.15 并用它跑 `python3`（`uv python install 3.15` 或发行版包）。生产走标准包安装（`pyproject.toml`
 声明入口点 `litcli = "litcli.cli:main"`）；**本机 Python 3.12 受 PEP 668（externally-managed）限制**，
 `install.sh` 用 **`pip install --break-system-packages --user .`（非 editable）**：安装时把源码**复制**为
 冻结快照到 `~/.local`，生产 `litcli` 与仓库源码**解耦**（生产期间改源码不波及已装版本）；发布新版本重跑

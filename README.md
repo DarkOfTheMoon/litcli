@@ -51,7 +51,7 @@ litcli backends install-browser --check  # 自检：无头启动一次并报版�
 **从源码装**（要改代码、或要跑测试时）：
 
 ```bash
-pip install .                        # 装进当前环境（venv / 任意 Python 3.11+）
+pip install .                        # 装进当前环境（venv / 任意 Python 3.15+）
 ./install.sh                         # PEP 668 环境：--user 快照到 ~/.local，不动系统包
 export PATH="$HOME/.local/bin:$PATH"  # 若 ~/.local/bin 还不在 PATH（写进 shell 启动文件可持久）
 litcli backends                      # 自测：列出已配置后端及能力

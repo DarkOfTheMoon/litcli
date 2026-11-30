@@ -174,6 +174,11 @@ if [ "${INSTALL_PKG}" = "1" ]; then
     echo "[litcli] 错误: 未找到 python3,无法安装" >&2
     exit 1
   fi
+  # `requires-python` is >= 3.15; say so here instead of letting pip fail with a wall of text.
+  if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 15))'; then
+    echo "[litcli] 错误: 需要 Python 3.15+,当前 python3 是 $(python3 -V 2>&1)" >&2
+    exit 1
+  fi
 
   # 普通安装(非 editable):把当前源码**复制**进用户站点,产出冻结生产快照。
   # 注意不要用 `-e`(editable 会引用仓库源码,生产期间改源码将即时波及运行中的命令)。
