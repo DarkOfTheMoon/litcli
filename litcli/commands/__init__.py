@@ -13,6 +13,8 @@ fulltext/book fetch, diagnostics) can be read and changed on its own.
   command entry.
 - ``survey``: the survey lifecycle, a package split into ``cmd``, ``loop``, ``walk``,
   ``project`` and ``report``.
+- ``analyze``: read-only reports on a versioned library snapshot, a package split into
+  ``cmd``, ``tree``, ``items``, ``dupes``, ``tags``, ``citations`` and ``cache``.
 
 Tests patch backend helpers on the module that uses them (e.g.
 ``litcli.commands.data.get_backend``), not on ``litcli.cli``.

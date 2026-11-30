@@ -286,12 +286,8 @@ class ZoteroLocalBackend(HttpBackend):
             return False
 
     def _paginate(self, path: str, params: dict, size: int = 100) -> list[dict]:
-        """Paginate over a path's full raw item dicts, page size (default 100), with light sleeps between
-        batches + per-batch retries.
-
-        Avoids Zotero's occasional timeouts on oversized single-page responses; returns the raw item
-        dict list across all pages.
-        """
+        """Paginate a path's raw dicts with light sleeps and per-batch retries (Zotero times out on
+        oversized responses); returns every page."""
         rows_all: list[dict] = []
         start = 0
         while True:
@@ -312,6 +308,27 @@ class ZoteroLocalBackend(HttpBackend):
             start += size
             time.sleep(0.2)
         return rows_all
+
+    def iter_items_raw(self, include_trashed: bool = False) -> list[dict]:
+        """Every top-level item as Zotero's own raw dict, for the analysis snapshot.
+
+        Raw, not normalized (``date``/``DOI``/``tags`` are needed as stored); ``/items/top``
+        drops notes and annotations, and trashed items need ``include_trashed``.
+        """
+        # the list endpoint hides the trash unless asked
+        params = {"format": "json", **({"includeTrashed": 1} if include_trashed else {})}
+        rows = self._paginate(f"/{self._users}/items/top", params)
+        if include_trashed:
+            return rows
+        return [r for r in rows if not (r.get("data") or {}).get("deleted")]
+
+    def iter_collections_raw(self) -> list[dict]:
+        """Every collection as Zotero's own raw dict (key, name, parentCollection), paginated."""
+        return self._paginate(f"/{self._users}/collections", {"format": "json"})
+
+    def library_version(self) -> str:
+        """The library's ``Last-Modified-Version``: the snapshot's invalidation key."""
+        return self._library_version()
 
     def collection_tree(self) -> list[dict]:
         """Fetch all collection nodes (including parent), for the CLI to render the collection tree.

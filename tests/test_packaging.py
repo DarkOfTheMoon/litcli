@@ -77,6 +77,16 @@ class PlaceholderTest(unittest.TestCase):
 class WheelContentTest(unittest.TestCase):
     """A wheel is what a `pip install` consumer gets; it must hold the docs the package points at."""
 
+    def test_every_package_directory_is_listed_for_the_wheel(self):
+        # ``packages`` is an explicit list, so a new subpackage is silently left out of the wheel
+        # and only the installed console entry point breaks — not any in-tree test.
+        import tomllib
+        listed = set(tomllib.loads(_read(os.path.join(ROOT, "pyproject.toml")))
+                     ["tool"]["setuptools"]["packages"])
+        found = {os.path.relpath(dirpath, ROOT).replace(os.sep, ".")
+                 for dirpath, _, files in os.walk(os.path.join(ROOT, "litcli")) if "__init__.py" in files}
+        self.assertEqual(found - listed, set())
+
     def test_wheel_carries_the_config_template_and_the_skill(self):
         import glob
         import shutil

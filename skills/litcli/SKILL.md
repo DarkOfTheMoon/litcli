@@ -42,6 +42,12 @@ description: 用 litcli 与用户的学术资料互操作——检索、读取�
 | 罗列集合树 | `litcli data tree` 层级显示全部集合 | 只读 |
 | 罗列某集合条目 | `litcli data members <集合key> [--no-recursive]` 默认递归全部子集合 | 只读 |
 | 列后端 | `litcli backends list`（能力）· `litcli backends status`（授权/可达） | 只读 |
+| 库结构 | `litcli analyze tree` 集合树带子树条目数；收尾列空叶/跨根多挂/无集合条目 | 只读 |
+| 库排序 | `litcli analyze items <集合> [--seed K\|DOI]... [--effort 档]` 按证据轴排序 | 只读 |
+| 库重复 | `litcli analyze dupes` 同 DOI 或同题+首作者的疑似重复 | 只读 |
+| 库标签 | `litcli analyze tags [--all-tags]` 标签频次 | 只读 |
+| 快照 | `litcli analyze cache [--drop\|--rebuild]` 看/删/重建快照 | 只读 |
+| 库外引 | `litcli analyze citations <集合> [--effort 档]` 带 DOI 条目的被引回声 | 只读 |
 | 课题调查 | `litcli survey new "课题" [--seed DOI …] [--year A-B] [--type T] [--container 刊名] [--effort 档]` 建项目并打印项目名；种子与约束落 `project.toml`，不给 `--seed` 则先检索取前 3 条 | **建项目** |
 | 课题续跑 | `litcli survey run <项目> [--effort 档] [--format jsonl\|md]` 沿引文图谱一跳一跳收网，每跳落检查点；stdout 是 JSONL 事件（`--format md` 换成按跳的表格），加到目标即续跑同一条命令 | 写 corpus |
 | 课题状态 | `litcli survey status <项目>` 一行 JSON：课题/状态/地板/种子及其题目覆盖/跳数/准入数/最后停因（连同留下的未展开数 `last_stop_frontier` 与最好证据 `last_stop_evidence`）/剩余额度；`--why` 换成文本审计视图（种子逐颗标 weak、最后一跳的候选按证据从高到低带理由，`admit`/`expand`/`refuse` 三态） | 只读 |
@@ -97,6 +103,10 @@ description: 用 litcli 与用户的学术资料互操作——检索、读取�
 - `new` 建项目；`run` 沿引文图谱逐跳收网，中断后同一条命令续跑；`status` / `stop` 看状态与收尾。
 - 停止是正常收尾（`saturated` / `budget` / `max_hops` / `stopped` / `interrupted`），一个项目同时只允许一个 `run`。
 - `run` 退出码：`0` 至少落下一份副本、`1` 一份都没落下、`2` 出错或已在跑、`130`/`143` 第二下中止；`--format md` 被打断也照常输出已经走过的那几跳。
+
+## 库分析（analyze）
+
+整库或子树的只读报告，不写库。`--effort` 是外源请求上限；尾行交代覆盖面，`citations` 的数只覆盖带 DOI 的行，未补外源的行最高 `edge`。详见 [docs/analyze.md](docs/analyze.md)。
 
 ## 环境事实
 

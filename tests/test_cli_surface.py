@@ -20,13 +20,14 @@ from litcli.commands.parser import build_parser
 #: The surface the docs, the skill and the completion scripts all promise.
 EXPECTED = {
     "search", "refs", "citing", "related", "export", "completions", "backends", "data", "fetch",
-    "browser", "survey",
+    "browser", "survey", "analyze",
 }
 EXPECTED_PARENTS = {
     "data": {"get", "add", "set", "del", "attach", "tree", "members"},
     "backends": {"list", "status", "authorize", "install-browser"},
     "browser": {"login", "status", "stop"},
     "survey": {"new", "run", "status", "stop"},
+    "analyze": {"tree", "items", "dupes", "tags", "citations", "cache"},
 }
 
 

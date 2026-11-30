@@ -13,6 +13,7 @@ import sys
 
 from . import cache
 from .commands import (
+    analyze as analyze_cmd,
     browser as browser_cmd,
     data as data_cmd,
     diagnostics,
@@ -51,6 +52,12 @@ _BROWSER_COMMANDS = {
     "stop": browser_cmd.cmd_browser_stop,
 }
 
+_ANALYZE_COMMANDS = {
+    "tree": analyze_cmd.tree.cmd, "items": analyze_cmd.items.cmd,
+    "dupes": analyze_cmd.dupes.cmd, "tags": analyze_cmd.tags.cmd,
+    "citations": analyze_cmd.citations.cmd, "cache": analyze_cmd.cache.cmd,
+}
+
 _DATA_COMMANDS = {
     "get": data_cmd.cmd_data_get, "add": data_cmd.cmd_data_add,
     "set": data_cmd.cmd_data_set, "del": data_cmd.cmd_data_del,
@@ -76,6 +83,7 @@ _DISPATCH: dict[str, tuple[dict | None, str | None]] = {
     "survey": (_SURVEY_COMMANDS, "survey_cmd"),
     "browser": (_BROWSER_COMMANDS, "browser_cmd"),
     "data": (_DATA_COMMANDS, "data_cmd"),
+    "analyze": (_ANALYZE_COMMANDS, "analysis_cmd"),
     **dict.fromkeys(graph.EDGE_METHODS, (_EDGE_COMMANDS, "cmd")),
 }
 
@@ -184,9 +192,11 @@ def main(argv=None) -> int:
             print(f"[error] unknown command {args.cmd}", file=sys.stderr)
             return 2
         table, attr = entry
-        if table is None:
-            return _TOP_LEVEL_COMMANDS[args.cmd](cfg, args)
-        return table[getattr(args, attr)](cfg, args)
+        result = _TOP_LEVEL_COMMANDS[args.cmd](cfg, args) if table is None else table[getattr(args, attr)](cfg, args)
+        # Flush inside the guard: a long report stays buffered past the return, and an EPIPE
+        # found only at interpreter shutdown escapes the handler and prints "Exception ignored".
+        sys.stdout.flush()
+        return result
     except LitcliError as e:
         # Every expected failure carries a kind and an exit code; the kind only drives the
         # label here, the policy that led to the raise lives in the caller. Diagnostics go to

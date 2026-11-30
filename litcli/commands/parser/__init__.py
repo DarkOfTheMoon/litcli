@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import argparse
 
-from . import browser, common, data, diagnostics, fetch, graph, search, survey
+from . import analyze, browser, common, data, diagnostics, fetch, graph, search, survey
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -23,5 +23,6 @@ def build_parser() -> argparse.ArgumentParser:
     survey.add_survey(sub)
     browser.add_browser(sub)
     data.add_data(sub)
+    analyze.add_analyze(sub)
     fetch.add_fetch(sub)
     return parser
