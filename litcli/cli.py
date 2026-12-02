@@ -63,6 +63,7 @@ _DATA_COMMANDS = {
     "set": data_cmd.cmd_data_set, "del": data_cmd.cmd_data_del,
     "attach": data_cmd.cmd_data_attach,
     "tree": data_cmd.cmd_data_tree, "members": data_cmd.cmd_data_members,
+    "collection": data_cmd.cmd_data_collection,
 }
 
 

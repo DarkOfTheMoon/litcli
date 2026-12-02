@@ -23,7 +23,7 @@ EXPECTED = {
     "browser", "survey", "analyze",
 }
 EXPECTED_PARENTS = {
-    "data": {"get", "add", "set", "del", "attach", "tree", "members"},
+    "data": {"get", "add", "set", "del", "attach", "tree", "members", "collection"},
     "backends": {"list", "status", "authorize", "install-browser"},
     "browser": {"login", "status", "stop"},
     "survey": {"new", "run", "status", "stop"},
