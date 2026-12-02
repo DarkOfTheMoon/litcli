@@ -5,6 +5,7 @@ Writes go through the backend's ``_require("write")``, so a read-only backend ra
 """
 from __future__ import annotations
 
+import inspect
 import json
 import sys
 
@@ -28,6 +29,18 @@ def _writable(backend) -> None:
     ensure_running = getattr(backend, "ensure_running", None)
     if ensure_running:
         ensure_running()
+
+
+def _takes_collections(fn) -> bool:
+    """Whether ``fn`` accepts a ``collections`` keyword.
+
+    Backends other than Zotero, and the in-test fakes, keep the one-argument ``add(item)``
+    signature; the CLI must not pass the keyword to those.
+    """
+    try:
+        return "collections" in inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return False
 
 
 def cmd_data_get(cfg, args) -> int:
@@ -126,8 +139,10 @@ def cmd_data_add(cfg, args) -> int:
             print("[skipped] user cancelled")
             return 2
 
+    colls = getattr(args, "collection", None) or None
     for item in kept:
-        key = backend.add(item)
+        # Only backends whose add() takes collections get the keyword; the stub fakes do not.
+        key = backend.add(item, colls) if _takes_collections(backend.add) else backend.add(item)
         print(f"Added [{backend.name}] key={key}")
     if skipped:
         print("  To force-add the skipped records, use --force")
@@ -142,6 +157,10 @@ def cmd_data_set(cfg, args) -> int:
         "title": args.title, "abstract": args.abstract, "year": args.year,
         "doi": args.doi, "url": args.url,
     }.items() if v is not None}
+    # getattr: the stub tests build a bare Namespace without the collection switch
+    colls = getattr(args, "collection", None)
+    if colls:
+        fields["collections"] = colls
     it = backend.patch(key, fields)
     print(f"Updated [{backend.name}] {key}")
     print(present(it, "table", no_cite=True))
@@ -225,6 +244,15 @@ def cmd_data_tree(cfg, args) -> int:
         print("[no collections]")
         return 0
     print(render_tree(nodes))
+    return 0
+
+
+def cmd_data_collection(cfg, args) -> int:
+    """Create a collection, optionally under ``--parent``. Writes to the library."""
+    backend = get_backend(args.backend or "zotero", cfg)
+    _writable(backend)
+    key = backend.create_collection(args.name, parent=args.parent or "")
+    print(f"Created [{backend.name}] key={key} {args.name}")
     return 0
 
 

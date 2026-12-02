@@ -25,6 +25,8 @@ def add_data(sub: argparse._SubParsersAction) -> None:
     dp.add_argument("--doi", default="")
     dp.add_argument("--url", default="")
     dp.add_argument("--abstract", default="")
+    dp.add_argument("--collection", action="append", default=[],
+                    help="collection key to file the new item under, repeatable")
     dp.add_argument("--force", action="store_true", help="skip dedup / completeness gate and write directly")
     dp.add_argument("--yes", action="store_true",
                     help="skip the interactive confirmation prompt (for --pdf; --force already implies this)")
@@ -37,6 +39,8 @@ def add_data(sub: argparse._SubParsersAction) -> None:
     dp.add_argument("--year", default=None)
     dp.add_argument("--doi", default=None)
     dp.add_argument("--url", default=None)
+    dp.add_argument("--collection", action="append", default=None,
+                    help="collection key to file the item under, repeatable (replaces its current set)")
     add_common_backend(dp)
 
     dp = dsub.add_parser("del", help="delete an item")
@@ -46,6 +50,11 @@ def add_data(sub: argparse._SubParsersAction) -> None:
     dp = dsub.add_parser("attach", help="attach a fulltext file to an existing item")
     dp.add_argument("key")
     dp.add_argument("src", help="local path or URL")
+    add_common_backend(dp)
+
+    dp = dsub.add_parser("collection", help="create a collection (write)")
+    dp.add_argument("name", help="collection name")
+    dp.add_argument("--parent", default="", help="parent collection key (see it via `data tree`)")
     add_common_backend(dp)
 
     dp = dsub.add_parser("tree", help="list the collection tree (hierarchical display; read-only)")

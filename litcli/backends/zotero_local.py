@@ -276,6 +276,31 @@ class ZoteroLocalBackend(HttpBackend):
             for c in (data or []) if "data" in c
         ]
 
+    def create_collection(self, name: str, parent: str = "") -> str:
+        """Create a collection and return its key. ``parent`` empty creates a top-level collection.
+
+        The local API takes a plain JSON array here too, same as item writes.
+        """
+        self._require("write")
+        body: dict = {"name": name}
+        if parent:
+            body["parentCollection"] = parent
+        version = self._library_version()
+        status, _, raw = self._request(
+            "POST", f"/{self._users}/collections", body=[body],
+            extra_headers={"If-Unmodified-Since-Version": version},
+        )
+        if status >= 400:
+            hint = _WRITE_HINT if status == 401 else ""
+            raise for_status(status, f"[{self.name}] create_collection -> HTTP {status}{hint}: {raw[:250]!r}")
+        resp = json.loads(raw) or {}
+        ok = resp.get("successful", {}) or {}
+        if ok:
+            return next(iter(ok.values())).get("key", "")
+        failed = resp.get("failed", {}) or {}
+        detail = "; ".join(str((v or {}).get("message", v)) for v in failed.values()) or "rejected"
+        raise for_status(400, f"[{self.name}] create_collection rejected: {detail}")
+
     def ping(self) -> bool:
         """Lightweight reachability probe: a single-item/single-page GET; success (<400) means the local
         library is running. For `backends status`."""
@@ -415,11 +440,14 @@ class ZoteroLocalBackend(HttpBackend):
                     return raw
         raise NotFound(f"[{self.name}] item {key} has no available PDF attachment")
 
-    def add(self, item: AcademicItem) -> str:
+    def add(self, item: AcademicItem, collections: list[str] | None = None) -> str:
         self._require("write")
         version = self._library_version()
         # The local API write body uses a plain JSON array (not the Web API's {"items": [...]})
-        payload = [self._to_zotero_json(item)]
+        record = self._to_zotero_json(item)
+        if collections:
+            record["collections"] = list(collections)
+        payload = [record]
         status, _headers, raw = self._request(
             "POST", f"/{self._users}/items", body=payload,
             extra_headers={"If-Unmodified-Since-Version": version},
@@ -455,6 +483,10 @@ class ZoteroLocalBackend(HttpBackend):
             zbody["DOI"] = fields["doi"]
         if "url" in fields:
             zbody["url"] = fields["url"]
+        if "collections" in fields:
+            # A replacement list, not a merge: Zotero stores the membership as the item's own
+            # ``collections`` array, so an empty list moves the item out of every collection.
+            zbody["collections"] = list(fields["collections"] or [])
         status, _, raw = self._request(
             "PATCH", f"/{self._users}/items/{key}", body=zbody,
             extra_headers={"If-Unmodified-Since-Version": str(version)},

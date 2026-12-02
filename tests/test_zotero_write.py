@@ -190,3 +190,57 @@ class ZoteroWriteStubTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ZoteroCollectionWriteTest(unittest.TestCase):
+    """--collection on add/set, plus create_collection, through the same stub."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = HTTPServer(("127.0.0.1", 0), _Handler)
+        cls.port = cls.srv.server_address[1]
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+
+    def setUp(self):
+        _Handler.reqlog = []
+        self.be = ZoteroLocalBackend(base=f"http://127.0.0.1:{self.port}/api",
+                                     api_key="AUTHKEY123")
+
+    def _find(self, method, path_part):
+        for rec in _Handler.reqlog:
+            if rec[0] == method and path_part in rec[1]:
+                return rec
+        return None
+
+    def _headers(self, rec):
+        return {k.lower(): v for k, v in rec[2].items()}
+
+    def test_add_writes_collections(self):
+        item = AcademicItem(source="zotero", title="T", creators=[], year="2020")
+        self.be.add(item, collections=["C1", "C2"])
+        rec = self._find("POST", "/users/0/items")
+        body = json.loads(rec[3])
+        self.assertEqual(body[0]["collections"], ["C1", "C2"])
+
+    def test_add_without_collections_omits_field(self):
+        item = AcademicItem(source="zotero", title="T", creators=[], year="2020")
+        self.be.add(item)
+        body = json.loads(self._find("POST", "/users/0/items")[3])
+        self.assertNotIn("collections", body[0])
+
+    def test_patch_maps_collections(self):
+        self.be.patch("NEWKEY", {"collections": ["C9"]})
+        rec = self._find("PATCH", "/users/0/items/NEWKEY")
+        self.assertEqual(json.loads(rec[3])["collections"], ["C9"])
+
+    def test_create_collection_posts_array_with_parent(self):
+        key = self.be.create_collection("thermoMass", parent="PARENT1")
+        rec = self._find("POST", "/users/0/collections")
+        body = json.loads(rec[3])
+        self.assertEqual(body[0]["name"], "thermoMass")
+        self.assertEqual(body[0]["parentCollection"], "PARENT1")
+        self.assertTrue(key)
