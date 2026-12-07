@@ -40,6 +40,12 @@ _ITEMTYPE_MAP = {
 # Appended to a write's 401 so the operator knows the one-off fix (the key is granted at runtime).
 _WRITE_HINT = "; writing needs a local authorization key, run `litcli backends authorize zotero`"
 
+# Zotero's container field by item type; anything else is a journal article.
+_CONTAINER_FIELDS = {"book": "series", "bookSection": "bookTitle",
+                     "conferencePaper": "proceedingsTitle", "report": "institution",
+                     "thesis": "university", "encyclopediaArticle": "encyclopediaTitle",
+                     "dictionaryEntry": "dictionaryTitle"}
+
 
 def first_digit_year(text: str) -> str:
     """Extract a 4-digit year from Zotero's ``date`` field, e.g. '2002' / '2020-03-12' -> '2002'."""
@@ -65,13 +71,35 @@ def _parse_creator(c: dict) -> dict | None:
     return {"family": fam, "given": giv}
 
 
+def _creators_to_zotero(creators: list[dict], originals: list[dict] | None = None) -> list[dict]:
+    """Creator dicts -> Zotero JSON, adopting the original entry (its ``creatorType``, and the
+    single-field ``name`` for institutional authors) when the same creator is already there."""
+    by_identity: dict[tuple, dict] = {}
+    for raw in originals or []:
+        key = (raw.get("lastName") or raw.get("name") or "", raw.get("firstName") or "")
+        by_identity.setdefault(key, raw)
+    out = []
+    for c in creators:
+        original = by_identity.get((c.get("family", "") or c.get("literal", ""), c.get("given", "")))
+        if original:
+            out.append(original)
+        elif c.get("literal"):
+            out.append({"name": c["literal"], "creatorType": "author"})
+        else:
+            out.append({"firstName": c.get("given", ""), "lastName": c.get("family", ""),
+                        "creatorType": "author"})
+    return out
+
+
 def _item_to_academic(data: dict, source: str = "zotero") -> AcademicItem:
     """Zotero item.data JSON -> AcademicItem."""
     creators = [p for p in (_parse_creator(c) for c in data.get("creators", [])) if p]
     item_type = _ITEMTYPE_MAP.get(data.get("itemType", ""), "document")
     raw_date = data.get("date", "")
-    # Container name prefers publicationTitle (journal), falling back to bookTitle/seriesTitle/encyclopediaTitle
-    container = data.get("publicationTitle") or data.get("bookTitle") or data.get("seriesTitle")
+    # Container name by type: journal, book section, book series, encyclopedia
+    container = (data.get("publicationTitle") or data.get("bookTitle")
+                 or data.get("series") or data.get("seriesTitle"))
+
     return AcademicItem(
         source=source,
         key=data.get("key", ""),
@@ -89,7 +117,11 @@ def _item_to_academic(data: dict, source: str = "zotero") -> AcademicItem:
         isbn=data.get("ISBN", "") or "",
         edition=data.get("edition", "") or "",
         item_type=item_type,
-        extra={"date": raw_date, "zoteroItemType": data.get("itemType", "")},
+        extra={"date": raw_date, "zoteroItemType": data.get("itemType", ""),
+               "collections": data.get("collections") or [],
+               # Kept so a creators rewrite can hand back each creator's own creatorType and the
+               # single-field ``name`` form; ``creators`` above has lost both.
+               "zoteroCreators": data.get("creators") or []},
     )
 
 
@@ -276,6 +308,31 @@ class ZoteroLocalBackend(HttpBackend):
             for c in (data or []) if "data" in c
         ]
 
+    def create_collection(self, name: str, parent: str = "") -> str:
+        """Create a collection and return its key. ``parent`` empty creates a top-level collection.
+
+        The local API takes a plain JSON array here too, same as item writes.
+        """
+        self._require("write")
+        body: dict = {"name": name}
+        if parent:
+            body["parentCollection"] = parent
+        version = self._library_version()
+        status, _, raw = self._request(
+            "POST", f"/{self._users}/collections", body=[body],
+            extra_headers={"If-Unmodified-Since-Version": version},
+        )
+        if status >= 400:
+            hint = _WRITE_HINT if status == 401 else ""
+            raise for_status(status, f"[{self.name}] create_collection -> HTTP {status}{hint}: {raw[:250]!r}")
+        resp = json.loads(raw) or {}
+        ok = resp.get("successful", {}) or {}
+        if ok:
+            return next(iter(ok.values())).get("key", "")
+        failed = resp.get("failed", {}) or {}
+        detail = "; ".join(str((v or {}).get("message", v)) for v in failed.values()) or "rejected"
+        raise for_status(400, f"[{self.name}] create_collection rejected: {detail}")
+
     def ping(self) -> bool:
         """Lightweight reachability probe: a single-item/single-page GET; success (<400) means the local
         library is running. For `backends status`."""
@@ -390,9 +447,7 @@ class ZoteroLocalBackend(HttpBackend):
                 continue
             colls = d.get("collections") or []
             if target & set(colls):
-                item = _item_to_academic(d, self.name)
-                item.extra["collections"] = colls
-                collected.append(item)
+                collected.append(_item_to_academic(d, self.name))
         return collected
 
     def get_attachment(self, key: str) -> bytes:
@@ -415,11 +470,14 @@ class ZoteroLocalBackend(HttpBackend):
                     return raw
         raise NotFound(f"[{self.name}] item {key} has no available PDF attachment")
 
-    def add(self, item: AcademicItem) -> str:
+    def add(self, item: AcademicItem, collections: list[str] | None = None) -> str:
         self._require("write")
         version = self._library_version()
         # The local API write body uses a plain JSON array (not the Web API's {"items": [...]})
-        payload = [self._to_zotero_json(item)]
+        record = self._to_zotero_json(item)
+        if collections:
+            record["collections"] = list(collections)
+        payload = [record]
         status, _headers, raw = self._request(
             "POST", f"/{self._users}/items", body=payload,
             extra_headers={"If-Unmodified-Since-Version": version},
@@ -438,23 +496,30 @@ class ZoteroLocalBackend(HttpBackend):
         detail = "; ".join(str((v or {}).get("message", v)) for v in failed.values()) or "rejected"
         raise for_status(400, f"[{self.name}] add rejected: {detail}")
 
-    def patch(self, key: str, fields: dict) -> AcademicItem:
+    def patch(self, key: str, fields: dict, item: AcademicItem | None = None) -> AcademicItem:
         self._require("write")
-        # Use the current item's version as concurrency control
-        item = self.get(key)
+        # Use the current item's version as concurrency control; the caller may already hold it.
+        item = item or self.get(key)
         version = item.extra.get("version") or self._library_version()
         # The CLI passes high-level fields; map them here to Zotero write JSON camelCase
         zbody = {}
-        if "title" in fields:
-            zbody["title"] = fields["title"]
-        if "abstract" in fields:
-            zbody["abstractNote"] = fields["abstract"]
-        if "year" in fields:
-            zbody["date"] = fields["year"]
-        if "doi" in fields:
-            zbody["DOI"] = fields["doi"]
-        if "url" in fields:
-            zbody["url"] = fields["url"]
+        for name, zname in (("title", "title"), ("abstract", "abstractNote"),
+                            ("year", "date"), ("doi", "DOI"), ("url", "url"),
+                            ("volume", "volume"), ("issue", "issue"), ("page", "pages"),
+                            ("publisher", "publisher"), ("isbn", "ISBN"), ("edition", "edition")):
+            if name in fields:
+                zbody[zname] = fields[name]
+        if "container_title" in fields:
+            # The container field is per item type; publicationTitle is the journal one.
+            zname = _CONTAINER_FIELDS.get(item.extra.get("zoteroItemType", ""), "publicationTitle")
+            zbody[zname] = fields["container_title"]
+        if "collections" in fields:
+            # A replacement list, not a merge: Zotero stores the membership as the item's own
+            # ``collections`` array, so an empty list moves the item out of every collection.
+            zbody["collections"] = list(fields["collections"] or [])
+        if "creators" in fields:
+            zbody["creators"] = _creators_to_zotero(
+                fields["creators"] or [], item.extra.get("zoteroCreators"))
         status, _, raw = self._request(
             "PATCH", f"/{self._users}/items/{key}", body=zbody,
             extra_headers={"If-Unmodified-Since-Version": str(version)},
@@ -526,11 +591,7 @@ class ZoteroLocalBackend(HttpBackend):
             raw_type = csl_to_type.get(item.item_type, "document")
             if item.item_type == "article" and raw_type != "journalArticle":
                 raw_type = "journalArticle"
-        creators = [
-            {"firstName": c.get("given", ""), "lastName": c.get("family", ""),
-             "creatorType": "author"}
-            for c in item.creators
-        ]
+        creators = _creators_to_zotero(item.creators)
         out: dict = {
             "itemType": raw_type,
             "title": item.title,

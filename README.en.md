@@ -145,8 +145,9 @@ A backend without the field folds it into free text, or ignores it:
 | Command | What it does |
 |---|---|
 | `litcli backends authorize zotero` | one-off write authorization (local dialog) |
-| `litcli data add --title "..." --creator "Family, Given" [--year ..] [--doi ..] [--type ..] [--url ..] [--abstract ..] [--force]` / `data add --pdf\|--csl <file> [--yes]` | ingest metadata (dedupe gate, `--force` skips), heuristics from page 1 (y/N unless `--yes`), or CSL JSON |
-| `litcli data set <key> --title ..` (also `--abstract/--doi/--url/--year`) · `data del <key>` · `data attach <key> <path\|URL>` | edit, delete, attach a file |
+| `litcli data add --title "..." --creator "Family, Given" [--year ..] [--doi ..] [--type ..] [--url ..] [--abstract ..] [--collection KEY ..] [--to KEY] [--force]` / `data add --pdf\|--csl <file> [--yes]` | ingest metadata (dedupe gate, `--force` skips), heuristics from page 1 (y/N unless `--yes`), or CSL JSON. `--to` merges into an existing item instead: blanks only, missing authors appended, collections unioned |
+| `litcli data set <key> --title ..` (also `--abstract/--doi/--url/--year/--creator/--collection`; `--collection ""` files it nowhere) · `data del <key>` · `data attach <key> <path\|URL>` | edit, delete, attach a file |
+| `litcli data collection <name> [--parent KEY]` | create a collection, optionally under a parent |
 
 ### Surveying a subject
 

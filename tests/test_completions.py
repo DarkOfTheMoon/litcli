@@ -33,7 +33,7 @@ class BuildSpecTest(unittest.TestCase):
     def test_subchild_maps(self):
         spec = _spec()
         self.assertEqual(spec["subs"][("data",)],
-                         ["get", "add", "set", "del", "attach", "tree", "members"])
+                         ["get", "add", "set", "del", "attach", "collection", "tree", "members"])
         self.assertIn("list", spec["subs"][("backends",)])
         self.assertEqual(spec["subs"][("completions",)], SHELL_CHOICES)
 

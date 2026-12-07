@@ -34,12 +34,12 @@ description: 用 litcli 与用户的学术资料互操作——检索、读取�
 | 单条全字段 | `litcli data get <key> [--format table\|json\|csl]`（默认 `table`） | 只读 |
 | 导出引文 | `litcli export <key> [--format csljson\|bibtex\|ris\|text]`（arXiv key 如 `arxiv/1806.09180` 在 `--backend openalex\|crossref` 下归一为 DOI；csljson/bibtex 含期刊名/卷/页/出版社） | 只读 |
 | 定位全文 | `litcli fetch <doi\|arXiv id\|出版社文章 URL/PII> [--out DIR] [--no-download] [--scihub]`（旧写法 `fetch fulltext <doi>` 仍认；URL 形态覆盖 ScienceDirect / Wiley / Springer / Cambridge / AIP / ACM / APS / IOP / Taylor & Francis / AIAA / IEEE） 本地→OA→对应出版社订阅副本（按 DOI 前缀自动试，凭机构订阅；金 OA 免配置）默认落盘；加 `--scihub` 才兜底公开副本(会标注) | 只读 |
-| **新增(元信息)** | `litcli data add --title "..." --creator "家族, 名字" --year 2002 [--doi ...]` | **写库** |
+| **新增(元信息)** | `litcli data add --title "..." --creator "家族, 名字" --year 2002 [--doi ...] [--collection KEY ...]`；加 `--to <key>` 则并入已有（补空字段、加缺作者、并集集合） | **写库** |
 | **新增(从 PDF)** | `litcli data add --pdf <file>` 抽启发式候选→展示→**交互确认(y/N)**→写；`--yes` 跳过确认 | **写库** |
-| 修改 | `litcli data set <key> --title "..." [--year ...]` | **写库** |
+| 修改 | `litcli data set <key> --title "..." [--year ...] [--creator "家族, 名字" ...] [--collection KEY ...]`（`--collection ""` 清空归属） | **写库** |
 | 删除 | `litcli data del <key>` | **写库** |
 | 挂全文附件 | `litcli data attach <key> <本地路径\|URL>` | **写库** |
-| 罗列集合树 | `litcli data tree` 层级显示全部集合 | 只读 |
+| 集合 | `litcli data collection <名字> [--parent KEY]` 建（**写库**）· `data tree` 层级显示全部（只读） | — |
 | 罗列某集合条目 | `litcli data members <集合key> [--no-recursive]` 默认递归全部子集合 | 只读 |
 | 列后端 | `litcli backends list`（能力）· `litcli backends status`（授权/可达） | 只读 |
 | 库结构 | `litcli analyze tree` 集合树带子树条目数；收尾列空叶/跨根多挂/无集合条目 | 只读 |
@@ -118,8 +118,8 @@ description: 用 litcli 与用户的学术资料互操作——检索、读取�
 
 ## 注意
 
-- `data add` 返回新 key；写库仅对可写后端（zotero）成功，其余报错并退出码 2。
-- `data add` 写前过 `should_import` 查重/半残门：同 DOI/题已存在、或缺标题/缺作者且缺年份 → 拒绝，需 `--force` 覆盖。
+- `data add` 返回新 key。
+- `data add` 写前过 `should_import` 查重/半残门：同 DOI/题已存在、或缺标题/缺作者且缺年份 → 拒绝；`--to <已有 key>` 并入或 `--force` 另建。
 - `data add --pdf` 是**启发式**候选，写前会交互确认（y/N）请核对；非交互/脚本用 `--yes` 跳过确认。勿盲目入库。
 - **检索失败默认静默**：单个来源挂了不提（`--verbose` 才逐条说明）；全部来源都失败会明说并退出码 2。因此退出码 0 且「没结果」要先想「是不是全挂了」，怀疑时补 `--verbose` 重跑。`fetch`/`data`/`export`/`refs`/`citing`/`related` 出错一律明说。`fetch` 的退出码另分三档：`0` 拿到文件、`1` 没有全文、`2` 出错——`1` 不是错误，别当故障重试。
 - **CNKI 只取公开题录、不抓全文**：知网无开放 API；`search --backend cnki` 需先 `./install.sh --with-cnki` 装 Playwright + Chromium，弹**可见浏览器**，请你手动过滑块验证码 + 登录知网（校外账号）一次（独立 profile，之后复用）。遇验证码交给人工，脚本不绕过。

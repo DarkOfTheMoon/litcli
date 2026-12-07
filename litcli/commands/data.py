@@ -12,10 +12,16 @@ from .. import fulltext as fulltext_mod, metadata
 from ..citation import render_intext
 from ..config import get_backend
 from ..errors import BadInput
-from ..models import AcademicItem
+from ..models import AcademicItem, normalize_author_name
 from ..provenance import stamp
-from .keys import normalize_export_key, resolve_backend
+from .keys import normalize_export_key, resolve_backend, split_source
 from .render import flatten, present
+
+# Fields ``data add --to`` may fill when the target is blank. ``aggregate._merge_two`` fills the
+# same bibliographic ones (plus title, which it never needs to merge) but is not reused: it works
+# on items, not on the patch dict, and appends creators differently.
+_MERGE_FIELDS = ("title", "abstract", "year", "doi", "url", "container_title", "volume",
+                 "issue", "page", "publisher", "isbn", "edition")
 
 
 def _resolve(cfg, args):
@@ -51,7 +57,9 @@ def cmd_data_add(cfg, args) -> int:
     The only write entry point for metadata: with ``--pdf`` it extracts candidates heuristically,
     shows them for review, and writes only after an interactive confirmation. ``--force`` skips the
     dedup / completeness gate; ``--yes`` skips the interactive prompt (both together let you write
-    without any prompt).
+    without any prompt). ``--to`` merges into an existing item instead (blank fields only, missing
+    authors appended, collections unioned) and skips the gate, since landing on a duplicate is the
+    point there.
     Written entries pass the ``should_import`` dedup / completeness gate to prevent the local
     store from exploding.
     """
@@ -80,24 +88,24 @@ def cmd_data_add(cfg, args) -> int:
             print("[skipped] the CSL file holds no items")
             return 2
     else:
-        creators = []
-        for c in args.creator:
-            parts = [x.strip() for x in c.split(",")]
-            fam = parts[0]
-            giv = parts[1] if len(parts) > 1 else ""
-            creators.append({"family": fam, "given": giv})
+        creators = _creators_from_args(args.creator)
         items = [AcademicItem(
             source=backend.name, title=args.title, creators=creators, year=args.year,
             doi=args.doi, url=args.url, abstract=args.abstract, item_type=args.type,
         )]
 
-    # Dedup / completeness gate, per record (skipped only with --force): a batch import keeps
-    # the records that pass and names the ones it dropped. Gated before the review prompt, so a
-    # record the library already has does not ask for a confirmation it will not use.
+    _, to = split_source(args.to) if args.to else ("", "")
+    if to and len(items) > 1:
+        raise BadInput("--to merges a single record; drop it for a batch, or merge the records one by one")
+
+    # Dedup / completeness gate, per record (skipped with --force, and with --to since the point
+    # there is to land on the duplicate): a batch import keeps the records that pass and names the
+    # ones it dropped. Gated before the review prompt, so a record the library already has does not
+    # ask for a confirmation it will not use.
     kept = []
     skipped = 0
     for item in items:
-        if not args.force:
+        if not (args.force or to):
             try:
                 existing = backend.search(item.doi or item.title, limit=20)
             except Exception as exc:
@@ -126,13 +134,72 @@ def cmd_data_add(cfg, args) -> int:
             print("[skipped] user cancelled")
             return 2
 
+    colls = _collection_keys(args)
+    if to:
+        existing = backend.get(to)
+        fields = _merge_fields(existing, items[0], colls)
+        if not fields:
+            # Nothing to write is a success: re-running the same merge must not break `&&` chains.
+            print(f"[skipped] {to} already carries every field")
+            return 0
+        it = backend.patch(to, fields, item=existing)
+        print(f"Merged [{backend.name}] {to} fields={','.join(sorted(fields))}")
+        print(present(it, "table", no_cite=True))
+        return 0
     for item in kept:
-        key = backend.add(item)
+        key = backend.add(item, colls)
         print(f"Added [{backend.name}] key={key}")
     if skipped:
         print("  To force-add the skipped records, use --force")
         return 2
     return 0
+
+
+def _creators_from_args(values) -> list[dict]:
+    """``["Family, Given", ...]`` -> the creator dict shape the model uses (blanks dropped)."""
+    return [normalize_author_name(v) for v in values if (v or "").strip()]
+
+
+def _collection_keys(args) -> list[str]:
+    """The given collection keys, de-duplicated, empty entries dropped (``--collection ""`` -> ``[]``)."""
+    return list(dict.fromkeys(c for c in (args.collection or []) if c))
+
+
+def _creator_key(creator) -> tuple:
+    """Identity of a creator: family+given, the ``literal`` name standing in for the family.
+
+    Read-back turns Zotero's single-field ``name`` into ``family``, so the two must share one
+    slot or an institutional author is appended again on every re-run.
+    """
+    return (creator.get("family") or creator.get("literal", ""), creator.get("given", ""))
+
+
+def _merge_fields(existing, candidate, collections) -> dict:
+    """Fields to patch so ``candidate`` lands on ``existing`` without losing anything there.
+
+    Blanks only: a value already present wins. Creators are appended when new (family+given,
+    or the literal name), collections are unioned. Empty dict means there is nothing to write.
+    """
+    fields = {}
+    for name in _MERGE_FIELDS:
+        value = getattr(candidate, name, "")
+        if value and not getattr(existing, name, ""):
+            fields[name] = value
+
+    seen = {_creator_key(c) for c in existing.creators}
+    added = []
+    for c in candidate.creators:
+        key = _creator_key(c)
+        if key != ("", "") and key not in seen:
+            added.append(c)
+            seen.add(key)
+    if added:
+        fields["creators"] = list(existing.creators) + added
+    current = list((existing.extra or {}).get("collections") or [])
+    union = current + [c for c in collections if c not in current]
+    if union != current:
+        fields["collections"] = union
+    return fields
 
 
 def cmd_data_set(cfg, args) -> int:
@@ -142,6 +209,11 @@ def cmd_data_set(cfg, args) -> int:
         "title": args.title, "abstract": args.abstract, "year": args.year,
         "doi": args.doi, "url": args.url,
     }.items() if v is not None}
+    if args.creator is not None:
+        fields["creators"] = _creators_from_args(args.creator)
+    # A replacement list: ``--collection ""`` moves the item out of every collection.
+    if args.collection is not None:
+        fields["collections"] = _collection_keys(args)
     it = backend.patch(key, fields)
     print(f"Updated [{backend.name}] {key}")
     print(present(it, "table", no_cite=True))
@@ -225,6 +297,15 @@ def cmd_data_tree(cfg, args) -> int:
         print("[no collections]")
         return 0
     print(render_tree(nodes))
+    return 0
+
+
+def cmd_data_collection(cfg, args) -> int:
+    """Create a collection, optionally under ``--parent``. Writes to the library."""
+    backend = get_backend(args.backend or "zotero", cfg)
+    _writable(backend)
+    key = backend.create_collection(args.name, parent=split_source(args.parent)[1] if args.parent else "")
+    print(f"Created [{backend.name}] key={key} {args.name}")
     return 0
 
 

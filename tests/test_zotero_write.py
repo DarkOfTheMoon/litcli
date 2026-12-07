@@ -53,7 +53,8 @@ class _Handler(BaseHTTPRequestHandler):
         if "/items/" in self.path:    # get single
             return self._send({"data": {"itemType": "journalArticle", "title": "Old",
                                         "creators": [], "date": "2000", "key": "NEWKEY",
-                                        "abstractNote": "", "DOI": "", "url": ""},
+                                        "abstractNote": "", "DOI": "", "url": "",
+                                        "collections": ["C1", "C2"]},
                                "version": "43"})
         return self._send([])
 
@@ -186,6 +187,101 @@ class ZoteroWriteStubTest(unittest.TestCase):
         self.be._write_key()
         auths = [r for r in _Handler.reqlog if r[0] == "POST" and "local/authorize" in r[1]]
         self.assertEqual(len(auths), 1)
+
+
+class ZoteroCollectionWriteTest(unittest.TestCase):
+    """--collection on add/set, plus create_collection, through the same stub."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = HTTPServer(("127.0.0.1", 0), _Handler)
+        cls.port = cls.srv.server_address[1]
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+
+    def setUp(self):
+        _Handler.reqlog = []
+        self.be = ZoteroLocalBackend(base=f"http://127.0.0.1:{self.port}/api",
+                                     api_key="AUTHKEY123")
+
+    def _find(self, method, path_part):
+        for rec in _Handler.reqlog:
+            if rec[0] == method and path_part in rec[1]:
+                return rec
+        return None
+
+    def _headers(self, rec):
+        return {k.lower(): v for k, v in rec[2].items()}
+
+    def test_add_writes_collections(self):
+        item = AcademicItem(source="zotero", title="T", creators=[], year="2020")
+        self.be.add(item, collections=["C1", "C2"])
+        rec = self._find("POST", "/users/0/items")
+        body = json.loads(rec[3])
+        self.assertEqual(body[0]["collections"], ["C1", "C2"])
+
+    def test_add_without_collections_omits_field(self):
+        item = AcademicItem(source="zotero", title="T", creators=[], year="2020")
+        self.be.add(item)
+        body = json.loads(self._find("POST", "/users/0/items")[3])
+        self.assertNotIn("collections", body[0])
+
+    def test_patch_maps_collections(self):
+        self.be.patch("NEWKEY", {"collections": ["C9"]})
+        rec = self._find("PATCH", "/users/0/items/NEWKEY")
+        self.assertEqual(json.loads(rec[3])["collections"], ["C9"])
+
+    def test_patch_maps_creators(self):
+        self.be.patch("NEWKEY", {"creators": [{"family": "A", "given": "B"}]})
+        body = json.loads(self._find("PATCH", "/users/0/items/NEWKEY")[3])
+        self.assertEqual(body["creators"],
+                         [{"firstName": "B", "lastName": "A", "creatorType": "author"}])
+
+    def test_patch_keeps_creator_type_and_name_form(self):
+        # A creators rewrite must hand back each existing creator unchanged (an editor stays an
+        # editor, an institutional ``name`` stays a name) and only the newcomer is a plain author.
+        raw = [{"lastName": "Pope", "firstName": "A", "creatorType": "editor"},
+               {"name": "World Health Organization", "creatorType": "author"}]
+        item = AcademicItem(source="zotero", key="NEWKEY",
+                            extra={"version": "43", "zoteroItemType": "book",
+                                   "zoteroCreators": raw})
+        self.be.patch("NEWKEY", {"creators": [{"family": "Pope", "given": "A"},
+                                              {"family": "World Health Organization"},
+                                              {"family": "Doe", "given": "J"}]}, item=item)
+        body = json.loads(self._find("PATCH", "/users/0/items/NEWKEY")[3])
+        self.assertEqual(body["creators"], [*raw, {"firstName": "J", "lastName": "Doe",
+                                                   "creatorType": "author"}])
+
+    def test_patch_maps_container_by_item_type(self):
+        item = AcademicItem(source="zotero", key="NEWKEY",
+                            extra={"version": "43", "zoteroItemType": "book"})
+        self.be.patch("NEWKEY", {"container_title": "Fluid Mechanics"}, item=item)
+        body = json.loads(self._find("PATCH", "/users/0/items/NEWKEY")[3])
+        self.assertEqual(body["series"], "Fluid Mechanics")   # a book's container, not bookTitle
+        self.assertNotIn("publicationTitle", body)
+
+    def test_patch_reuses_a_handed_in_item(self):
+        # A caller that already read the record (--to) must not trigger a second GET for the version.
+        item = self.be.get("NEWKEY")
+        _Handler.reqlog = []
+        self.be.patch("NEWKEY", {"title": "X"}, item=item)
+        gets = [r for r in _Handler.reqlog if r[0] == "GET" and "/items/NEWKEY" in r[1]]
+        self.assertEqual(len(gets), 1)
+
+    def test_get_carries_collections(self):
+        item = self.be.get("NEWKEY")
+        self.assertEqual(item.extra.get("collections"), ["C1", "C2"])
+
+    def test_create_collection_posts_array_with_parent(self):
+        key = self.be.create_collection("thermoMass", parent="PARENT1")
+        rec = self._find("POST", "/users/0/collections")
+        body = json.loads(rec[3])
+        self.assertEqual(body[0]["name"], "thermoMass")
+        self.assertEqual(body[0]["parentCollection"], "PARENT1")
+        self.assertTrue(key)
 
 
 if __name__ == "__main__":

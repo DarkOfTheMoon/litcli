@@ -16,7 +16,7 @@ litcli 是本机学术库与多来源检索的统一入口：把一条文献在�
 - **路径层** `litcli/paths.py`：平台配置目录与安全落盘名；新落盘路径一律走这里，别在命令里手拼。
 - **配置层** `litcli/config.py`：`config.toml` 读取、内置默认、`_registry()` 后端注册表。
 - **CLI 编排层** `litcli/cli.py` 入口 + `litcli/commands/` 分族命令（`search/graph/data/export/fetch/
-  survey/diagnostics`）。
+  survey/analyze/diagnostics`）。
 
 ## 后端表
 

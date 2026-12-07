@@ -6,6 +6,14 @@ docs = ["AGENTS.md", "README.md", "README.en.md", "skills/litcli/SKILL.md",
         "docs/browser-session.md", "docs/browser-session.en.md",
         "docs/contributing.md", "docs/contributing.en.md"]
 [exceptions]
+# The one non-source file measured at the source cap: every CLI face needs a row here, and the
+# table was already at 6 000 before collections/--to landed. Measured 6 062 tokens with them.
+"skills/litcli/SKILL.md" = 6150
+# The only write backend: collections (create, and the add/patch mapping) stay here with the
+# rest of its writes instead of a one-method module. Measured 6 809 tokens once the patches
+# learned to hand back existing creators unchanged (creatorType, institutional ``name``) and to
+# pick the container field by item type.
+"litcli/backends/zotero_local.py" = 6900
 "litcli/backends/_gated.py" = 8000
 # The spec's relaxed cap for the merged site table: ten sites x one row each, plus IeeeTest
 # (no table row: Xplore keys on an arnumber). Measured 10 607 tokens once the review's

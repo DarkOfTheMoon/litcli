@@ -100,9 +100,10 @@ litcli backends                      # 自测：列出已配置后端及能力
 | 命令 | 说明 |
 |---|---|
 | `litcli backends authorize zotero` | 一次性授权写库 key（本地弹框批准后写回配置） |
-| `litcli data add --title "..." --creator "家族, 名字" [--year ..] [--doi ..] [--type ..] [--url ..] [--abstract ..] [--force]` | 摄入元信息；写前过查重 / 半残门，`--force` 跳过 |
+| `litcli data add --title "..." --creator "家族, 名字" [--year ..] [--doi ..] [--type ..] [--url ..] [--abstract ..] [--collection KEY ..] [--to KEY] [--force]` | 摄入元信息；写前过查重 / 半残门（`--force` 跳过）。`--to` 改为并入已有条目：只补它的空字段、追加缺的作者、并集集合 |
 | `litcli data add --pdf <file> [--yes]` / `--csl <file>` | 从 PDF 首页启发式抽候选（交互确认 y/N 后写库，`--yes` 跳过）或从 CSL JSON 摄入 |
-| `litcli data set <key> --title ..`（另有 `--abstract/--doi/--url/--year`） · `data del <key>` · `data attach <key> <路径\|URL>` | 改 / 删 / 挂全文 |
+| `litcli data set <key> --title ..`（另有 `--abstract/--doi/--url/--year/--creator/--collection`；`--collection ""` 清空归属） · `data del <key>` · `data attach <key> <路径\|URL>` | 改 / 删 / 挂全文 |
+| `litcli data collection <名字> [--parent KEY]` | 建集合，可选挂在父集合下 |
 
 **诊断**
 

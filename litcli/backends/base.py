@@ -146,15 +146,29 @@ class Backend(ABC):
         """Return the works that cite ``key`` (forward, ranked by citation count; declared ``citing``)."""
         raise NotSupportedError("citing", self)
 
-    def add(self, item: AcademicItem) -> str:
-        """Add an item, returning the new item's key/identifier (only backends that carry 'write')."""
+    def add(self, item: AcademicItem, collections: list[str] | None = None) -> str:
+        """Add an item, returning the new item's key/identifier (only backends that carry 'write').
+
+        ``collections`` files the new item into those collection keys on the way in (backends
+        without collections ignore it).
+        """
         self._require("write")
         raise NotImplementedError(f"[{self.name}] add not implemented")
 
-    def patch(self, key: str, fields: dict) -> AcademicItem:
-        """Update item fields (only backends that carry 'write')."""
+    def patch(self, key: str, fields: dict, item: AcademicItem | None = None) -> AcademicItem:
+        """Update item fields (only backends that carry 'write').
+
+        ``item`` is the already-read current record when the caller has one, so the backend can
+        skip re-reading it for concurrency control.
+        """
         self._require("write")
         raise NotImplementedError(f"[{self.name}] patch not implemented")
+
+    def create_collection(self, name: str, parent: str = "") -> str:
+        """Create a collection named ``name`` under ``parent``, returning its key
+        (only backends that carry 'write' and support collections)."""
+        self._require("write")
+        raise NotSupportedError("create_collection", self)
 
     def delete(self, key: str) -> None:
         """Delete an item (only backends that carry 'write')."""

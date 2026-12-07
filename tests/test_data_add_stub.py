@@ -13,29 +13,43 @@ from litcli.commands.data import cmd_data_add
 
 
 class _FakeBackend:
-    def __init__(self, existing=None):
+    def __init__(self, existing=None, item=None):
         self.name = "zotero"
         self.added = []
+        self.patched = []
         self._existing = existing or []
+        self.item = item or _item()
 
     def search(self, query, limit=10):
         return self._existing
 
-    def add(self, item):
+    def add(self, item, collections=None):
         self.added.append(item)
+        self.collections = collections
         return "NEWKEY"
+
+    def get(self, key):
+        from litcli.errors import NotFound
+        if key != "KEY":
+            raise NotFound(f"no item {key}")
+        return self.item
+
+    def patch(self, key, fields, item=None):
+        self.patched.append((key, fields))
+        return self.item
 
 
 def _item(title="T", creators=None, year="2020", doi=""):
     from litcli.models import AcademicItem
-    return AcademicItem(source="zotero", key="", title=title,
-                        creators=creators or [{"family": "A", "given": "B"}],
-                        year=year, doi=doi)
+    if creators is None:
+        creators = [{"family": "A", "given": "B"}]
+    return AcademicItem(source="zotero", key="", title=title, creators=creators, year=year, doi=doi)
 
 
 def _args(**over):
     d = dict(backend="zotero", pdf=None, csl=None, title="T", creator=[],
-             type="document", year="2020", doi="", url="", abstract="", force=False, yes=False)
+             type="document", year="2020", doi="", url="", abstract="", force=False, yes=False,
+             collection=None, to=None)
     d.update(over)
     return argparse.Namespace(**d)
 
@@ -89,6 +103,153 @@ class DataAddStubTest(unittest.TestCase):
             rc = cmd_data_add({}, _args(pdf="/tmp/a.pdf", force=True))
         self.assertEqual(rc, 0)
         self.assertEqual(len(fb.added), 1)
+
+    def test_add_to_fills_blanks_appends_creators_and_merges_collections(self):
+        # The dedup gate refuses a duplicate; --to turns the refusal into "merge into that item".
+        existing = _item(title="Old", year="", creators=[])
+        existing.extra["collections"] = ["C1"]
+        fb = _FakeBackend(existing=[existing], item=existing)
+        cand = _item(title="Old", doi="10.1/x", year="2020",
+                     creators=[{"family": "A", "given": "B"}, {"family": "C", "given": "D"}])
+        cand.abstract = "an abstract"
+        with mock.patch("litcli.metadata.extract_metadata", return_value=cand), \
+             mock.patch("litcli.commands.data.get_backend", return_value=fb):
+            rc = cmd_data_add({}, _args(pdf="/tmp/a.pdf", to="KEY", collection=["C2", "C1"], yes=True))
+        self.assertEqual(rc, 0)
+        self.assertEqual(fb.added, [])
+        key, fields = fb.patched[0]
+        self.assertEqual(key, "KEY")
+        self.assertEqual(fields["year"], "2020")
+        self.assertEqual(fields["abstract"], "an abstract")
+        self.assertEqual(fields["creators"], [{"family": "A", "given": "B"},
+                                              {"family": "C", "given": "D"}])
+        self.assertEqual(fields["collections"], ["C1", "C2"])
+
+    def test_add_to_fills_bibliographic_blanks(self):
+        # The merge set matches aggregate._merge_two: a bare record completed from a full one.
+        existing = _item(title="Old")
+        fb = _FakeBackend(existing=[existing], item=existing)
+        cand = _item(title="Old")
+        cand.container_title = "J. Fluid Mech."
+        cand.volume = "12"
+        cand.page = "3-9"
+        cand.publisher = "CUP"
+        cand.edition = "2"
+        with mock.patch("litcli.metadata.extract_metadata", return_value=cand), \
+             mock.patch("litcli.commands.data.get_backend", return_value=fb):
+            cmd_data_add({}, _args(pdf="/tmp/a.pdf", to="KEY", yes=True))
+        fields = fb.patched[0][1]
+        self.assertEqual({k: fields[k] for k in
+                          ("container_title", "volume", "page", "publisher", "edition")},
+                         {"container_title": "J. Fluid Mech.", "volume": "12", "page": "3-9",
+                          "publisher": "CUP", "edition": "2"})
+
+    def test_add_to_accepts_a_source_prefixed_key(self):
+        # Table output prints "zotero/KEY"; handing it back must work like read commands do.
+        existing = _item(title="Old")
+        fb = _FakeBackend(existing=[existing], item=existing)
+        cand = _item(title="Old")
+        cand.abstract = "new"
+        with mock.patch("litcli.metadata.extract_metadata", return_value=cand), \
+             mock.patch("litcli.commands.data.get_backend", return_value=fb):
+            rc = cmd_data_add({}, _args(pdf="/tmp/a.pdf", to="zotero/KEY", yes=True))
+        self.assertEqual(rc, 0)
+        self.assertEqual(fb.patched[0][0], "KEY")
+
+    def test_add_to_keeps_a_literal_creator(self):
+        # CSL institutional authors carry no family; they must survive the merge and the write.
+        existing = _item(title="Old", creators=[])
+        fb = _FakeBackend(existing=[existing], item=existing)
+        cand = _item(title="Old", creators=[{"literal": "World Health Organization"}])
+        with mock.patch("litcli.metadata.extract_metadata", return_value=cand), \
+             mock.patch("litcli.commands.data.get_backend", return_value=fb):
+            cmd_data_add({}, _args(pdf="/tmp/a.pdf", to="KEY", yes=True))
+        self.assertEqual(fb.patched[0][1]["creators"],
+                         [{"literal": "World Health Organization"}])
+
+    def test_add_to_does_not_repeat_a_literal_creator_on_a_re_run(self):
+        # Zotero reads a single-field ``name`` back as ``family``; the same institution must not
+        # be appended again when the candidate still carries it as ``literal``.
+        existing = _item(title="Old", creators=[{"family": "World Health Organization", "given": ""}])
+        fb = _FakeBackend(existing=[existing], item=existing)
+        cand = _item(title="Old", creators=[{"literal": "World Health Organization"}])
+        with mock.patch("litcli.metadata.extract_metadata", return_value=cand), \
+             mock.patch("litcli.commands.data.get_backend", return_value=fb):
+            rc = cmd_data_add({}, _args(pdf="/tmp/a.pdf", to="KEY", yes=True))
+        self.assertEqual(rc, 0)
+        self.assertEqual(fb.patched, [])
+
+    def test_add_to_with_nothing_to_write_is_a_success(self):
+        existing = _item(title="Old", creators=[], year="2020")
+        fb = _FakeBackend(existing=[existing], item=existing)
+        cand = _item(title="Old", creators=[], year="2020")
+        with mock.patch("litcli.metadata.extract_metadata", return_value=cand), \
+             mock.patch("litcli.commands.data.get_backend", return_value=fb):
+            rc = cmd_data_add({}, _args(pdf="/tmp/a.pdf", to="KEY", yes=True))
+        self.assertEqual(rc, 0)
+        self.assertEqual(fb.patched, [])
+
+    def test_add_passes_deduped_collection_keys(self):
+        fb = _FakeBackend()
+        with mock.patch("litcli.commands.data.get_backend", return_value=fb):
+            rc = cmd_data_add({}, _args(collection=["C1", "C2", "C1"]))
+        self.assertEqual(rc, 0)
+        self.assertEqual(fb.collections, ["C1", "C2"])
+
+    def test_add_to_keeps_existing_values(self):
+        existing = _item(title="Old", year="1999")
+        fb = _FakeBackend(existing=[existing], item=existing)
+        cand = _item(title="Old", year="2020")
+        cand.abstract = "only new bit"
+        with mock.patch("litcli.metadata.extract_metadata", return_value=cand), \
+             mock.patch("litcli.commands.data.get_backend", return_value=fb):
+            cmd_data_add({}, _args(pdf="/tmp/a.pdf", to="KEY", yes=True))
+        self.assertEqual(fb.patched[0][1], {"abstract": "only new bit"})
+
+    def test_add_to_unknown_key_fails(self):
+        fb = _FakeBackend()
+        with mock.patch("litcli.metadata.extract_metadata", return_value=_item(title="T")), \
+             mock.patch("litcli.commands.data.get_backend", return_value=fb), \
+             self.assertRaises(Exception) as caught:
+            cmd_data_add({}, _args(pdf="/tmp/a.pdf", to="NOPE", yes=True))
+        self.assertIn("NOPE", str(caught.exception))
+        self.assertEqual(fb.added, [])
+
+    def test_add_to_rejects_a_batch(self):
+        import tempfile
+        fb = _FakeBackend()
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
+            json.dump([{"title": "A", "type": "article"}, {"title": "B", "type": "article"}], fh)
+        try:
+            with mock.patch("litcli.commands.data.get_backend", return_value=fb), \
+                 self.assertRaises(Exception) as caught:
+                cmd_data_add({}, _args(csl=fh.name, to="KEY", yes=True))
+        finally:
+            os.unlink(fh.name)
+        self.assertIn("--to", str(caught.exception))
+        self.assertEqual(fb.patched, [])
+
+    def test_set_writes_creators_and_clears_collections(self):
+        from litcli.commands.data import cmd_data_set
+        fb = _FakeBackend()
+        args = argparse.Namespace(backend="zotero", key="KEY", title=None, abstract=None,
+                                  year=None, doi=None, url=None, collection=[""],
+                                  creator=["A, B"])
+        with mock.patch("litcli.commands.data.resolve_backend", return_value=(fb, "KEY")):
+            rc = cmd_data_set({}, args)
+        self.assertEqual(rc, 0)
+        self.assertEqual(fb.patched[0][1],
+                         {"creators": [{"family": "A", "given": "B"}], "collections": []})
+
+    def test_set_empty_creator_clears_the_list(self):
+        from litcli.commands.data import cmd_data_set
+        fb = _FakeBackend()
+        args = argparse.Namespace(backend="zotero", key="KEY", title=None, abstract=None,
+                                  year=None, doi=None, url=None, collection=None,
+                                  creator=[""])
+        with mock.patch("litcli.commands.data.resolve_backend", return_value=(fb, "KEY")):
+            cmd_data_set({}, args)
+        self.assertEqual(fb.patched[0][1], {"creators": []})
 
     def test_csl_input_uses_from_csl(self):
         fb = _FakeBackend()
