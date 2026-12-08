@@ -39,7 +39,7 @@ description: 用 litcli 与用户的学术资料互操作——检索、读取�
 | 修改 | `litcli data set <key> --title "..." [--year ...] [--creator "家族, 名字" ...] [--collection KEY ...]`（`--collection ""` 清空归属） | **写库** |
 | 删除 | `litcli data del <key>` | **写库** |
 | 挂全文附件 | `litcli data attach <key> <本地路径\|URL>` | **写库** |
-| 集合 | `litcli data collection <名字> [--parent KEY]` 建（**写库**）· `data tree` 层级显示全部（只读） | — |
+| 集合 | `litcli data collection create <名字> [--parent KEY]` 建 · `rename <key> <新名>` 改名 · `del <key>` 删除（进回收站，条目不删）（均**写库**）· `data tree` 层级显示全部（只读） | — |
 | 罗列某集合条目 | `litcli data members <集合key> [--no-recursive]` 默认递归全部子集合 | 只读 |
 | 列后端 | `litcli backends list`（能力）· `litcli backends status`（授权/可达） | 只读 |
 | 库结构 | `litcli analyze tree` 集合树带子树条目数；收尾列空叶/跨根多挂/无集合条目 | 只读 |

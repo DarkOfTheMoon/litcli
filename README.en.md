@@ -147,7 +147,7 @@ A backend without the field folds it into free text, or ignores it:
 | `litcli backends authorize zotero` | one-off write authorization (local dialog) |
 | `litcli data add --title "..." --creator "Family, Given" [--year ..] [--doi ..] [--type ..] [--url ..] [--abstract ..] [--collection KEY ..] [--to KEY] [--force]` / `data add --pdf\|--csl <file> [--yes]` | ingest metadata (dedupe gate, `--force` skips), heuristics from page 1 (y/N unless `--yes`), or CSL JSON. `--to` merges into an existing item instead: blanks only, missing authors appended, collections unioned |
 | `litcli data set <key> --title ..` (also `--abstract/--doi/--url/--year/--creator/--collection`; `--collection ""` files it nowhere) · `data del <key>` · `data attach <key> <path\|URL>` | edit, delete, attach a file |
-| `litcli data collection <name> [--parent KEY]` | create a collection, optionally under a parent |
+| `litcli data collection create <name> [--parent KEY]` · `rename <key> <name>` · `del <key>` | create a collection (optionally under a parent), rename it, delete it (to the trash; its items stay) |
 
 ### Surveying a subject
 

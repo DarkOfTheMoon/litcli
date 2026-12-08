@@ -34,6 +34,7 @@ class BuildSpecTest(unittest.TestCase):
         spec = _spec()
         self.assertEqual(spec["subs"][("data",)],
                          ["get", "add", "set", "del", "attach", "collection", "tree", "members"])
+        self.assertEqual(spec["subs"][("data", "collection")], ["create", "rename", "del"])
         self.assertIn("list", spec["subs"][("backends",)])
         self.assertEqual(spec["subs"][("completions",)], SHELL_CHOICES)
 

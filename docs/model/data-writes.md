@@ -11,7 +11,8 @@
   `{"firstName"/"lastName"/"name", "creatorType"}`；`creatorType` 与 `name` 单字段形态在读入时
   存入 `AcademicItem.extra["zoteroCreators"]`，写回时按身份配对还原
   （`litcli/backends/zotero_local.py::_creators_to_zotero`）。
-- **集合**：条目归属是 `collections` 键数组；集合本身由 `create_collection` 建，可挂 `parent`。
+- **集合**：条目归属是 `collections` 键数组；集合本身由 `create_collection` 建（可挂 `parent`），
+  `rename_collection` 改名，`delete_collection` 删除。
 
 ## 不变量
 
@@ -25,13 +26,16 @@
 - **容器字段随类型**：`container_title` 按条目类型映射到 `publicationTitle` / `series` /
   `bookTitle` / `proceedingsTitle` / `institution` 等
   （`litcli/backends/zotero_local.py::_CONTAINER_FIELDS`）。
-- **并发控制**：每次 PATCH 带 `If-Unmodified-Since-Version`，取值来自该条目自身的 `version`；
-  调用方已读过条目时经 `patch(item=...)` 传入，避免同一命令内重复 GET 与版本漂移。
-- **键统一**：`--to` / `--parent` 接受 `source/key` 前缀，进入后端前剥掉
-  （`litcli/commands/keys.py::split_source`）。
+- **并发控制**：写请求都带 `If-Unmodified-Since-Version`；条目 PATCH 取该条目自身的 `version`
+  （调用方已读过条目时经 `patch(item=...)` 传入，避免同一命令内重复 GET 与版本漂移），集合
+  `rename_collection` / `delete_collection` 改的是集合本身，取库版本（`_library_version`）。
+- **键统一**：`--to` / `--parent` / 集合 `rename`/`del` 的 key 接受 `source/key` 前缀，进入后端前
+  剥掉（`litcli/commands/keys.py::split_source`）。
+- **删集合不动条目**：`delete_collection` 只把集合移入回收站，条目留在库里、其其它归属不变。
 
 ## 回执
 
 - 2026-12-07 · data-writes · 首版页面：集合写入（add/set/`data collection`）、`--to` 并入、作者角色保真。
+- 2026-12-08 · data-writes · 集合生命周期补齐 create/rename/del 三个子动词，删集合不动条目。
 
 本页由 collection 写入改动建立；该改动尚无成对的 spec/plan（PR 起于 fork），落地段待补。

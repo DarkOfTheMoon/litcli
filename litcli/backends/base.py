@@ -167,8 +167,19 @@ class Backend(ABC):
     def create_collection(self, name: str, parent: str = "") -> str:
         """Create a collection named ``name`` under ``parent``, returning its key
         (only backends that carry 'write' and support collections)."""
+
         self._require("write")
         raise NotSupportedError("create_collection", self)
+
+    def rename_collection(self, key: str, name: str) -> None:
+        """Rename the collection ``key`` (only backends that carry 'write')."""
+        self._require("write")
+        raise NotSupportedError("rename_collection", self)
+
+    def delete_collection(self, key: str) -> None:
+        """Delete the collection ``key`` (only backends that carry 'write')."""
+        self._require("write")
+        raise NotSupportedError("delete_collection", self)
 
     def delete(self, key: str) -> None:
         """Delete an item (only backends that carry 'write')."""

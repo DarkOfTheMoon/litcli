@@ -12,8 +12,8 @@ docs = ["AGENTS.md", "README.md", "README.en.md", "skills/litcli/SKILL.md",
 # The only write backend: collections (create, and the add/patch mapping) stay here with the
 # rest of its writes instead of a one-method module. Measured 6 809 tokens once the patches
 # learned to hand back existing creators unchanged (creatorType, institutional ``name``) and to
-# pick the container field by item type.
-"litcli/backends/zotero_local.py" = 6900
+# pick the container field by item type; +collection rename/delete. Measured 7 081 then.
+"litcli/backends/zotero_local.py" = 7200
 "litcli/backends/_gated.py" = 8000
 # The spec's relaxed cap for the merged site table: ten sites x one row each, plus IeeeTest
 # (no table row: Xplore keys on an arnumber). Measured 10 607 tokens once the review's

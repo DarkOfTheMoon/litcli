@@ -333,6 +333,28 @@ class ZoteroLocalBackend(HttpBackend):
         detail = "; ".join(str((v or {}).get("message", v)) for v in failed.values()) or "rejected"
         raise for_status(400, f"[{self.name}] create_collection rejected: {detail}")
 
+    def rename_collection(self, key: str, name: str) -> None:
+        """Rename a collection. Same concurrency header as the item writes."""
+        self._require("write")
+        status, _, raw = self._request(
+            "PATCH", f"/{self._users}/collections/{key}", body={"name": name},
+            extra_headers={"If-Unmodified-Since-Version": self._library_version()},
+        )
+        if status >= 400:
+            hint = _WRITE_HINT if status == 401 else ""
+            raise for_status(status, f"[{self.name}] rename_collection {key} -> HTTP {status}{hint}: {raw[:250]!r}")
+
+    def delete_collection(self, key: str) -> None:
+        """Delete (trash) a collection; the items in it keep their other memberships."""
+        self._require("write")
+        status, _, raw = self._request(
+            "DELETE", f"/{self._users}/collections/{key}",
+            extra_headers={"If-Unmodified-Since-Version": self._library_version()},
+        )
+        if status >= 400:
+            hint = _WRITE_HINT if status == 401 else ""
+            raise for_status(status, f"[{self.name}] delete_collection {key} -> HTTP {status}{hint}: {raw[:250]!r}")
+
     def ping(self) -> bool:
         """Lightweight reachability probe: a single-item/single-page GET; success (<400) means the local
         library is running. For `backends status`."""

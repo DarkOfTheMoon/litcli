@@ -11,7 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `data add --to <key>`：查重命中时不再只能 `--force` 另建，改为并入那条已有条目——只补它的空字段、
   追加缺的作者、并集 `--collection`，不覆盖已有值。
-- `data collection <名字> [--parent KEY]` 建集合；`data add/set --collection KEY` 让条目落库即归位，
+- `data collection create <名字> [--parent KEY]` 建集合，`rename <key> <新名>` 改名，`del <key>`
+  删除（进回收站，条目本身留在库中）；`data add/set --collection KEY` 让条目落库即归位，
   `set --collection ""` 移出全部集合。
 - `data set --creator "家族, 名字"` 改作者（替换语义），`set --creator ""` 清空作者表。
 - 改写作者时既有作者的角色（编者/译者等）与机构作者形态原样保留，新增作者才记为 author；

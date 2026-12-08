@@ -17,6 +17,8 @@ class _FakeBackend:
         self.name = "zotero"
         self.added = []
         self.patched = []
+        self.renamed = []
+        self.deleted = []
         self._existing = existing or []
         self.item = item or _item()
 
@@ -27,6 +29,16 @@ class _FakeBackend:
         self.added.append(item)
         self.collections = collections
         return "NEWKEY"
+
+    def create_collection(self, name, parent=""):
+        self.created = (name, parent)
+        return "NEWCOLL"
+
+    def rename_collection(self, key, name):
+        self.renamed.append((key, name))
+
+    def delete_collection(self, key):
+        self.deleted.append(key)
 
     def get(self, key):
         from litcli.errors import NotFound
@@ -240,6 +252,20 @@ class DataAddStubTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual(fb.patched[0][1],
                          {"creators": [{"family": "A", "given": "B"}], "collections": []})
+
+    def test_collection_create_rename_delete_strip_the_source_prefix(self):
+        from litcli.commands.data import cmd_data_collection
+        fb = _FakeBackend()
+        base = dict(backend=None, name=None, parent="", key=None)
+        cases = [(dict(base, coll_action="create", name="N", parent="zotero/PC"), None),
+                 (dict(base, coll_action="rename", key="zotero/C1", name="N2"), None),
+                 (dict(base, coll_action="del", key="zotero/C1"), None)]
+        with mock.patch("litcli.commands.data.get_backend", return_value=fb):
+            for args, _ in cases:
+                self.assertEqual(cmd_data_collection({}, argparse.Namespace(**args)), 0)
+        self.assertEqual(fb.created, ("N", "PC"))
+        self.assertEqual(fb.renamed, [("C1", "N2")])
+        self.assertEqual(fb.deleted, ["C1"])
 
     def test_set_empty_creator_clears_the_list(self):
         from litcli.commands.data import cmd_data_set

@@ -301,11 +301,20 @@ def cmd_data_tree(cfg, args) -> int:
 
 
 def cmd_data_collection(cfg, args) -> int:
-    """Create a collection, optionally under ``--parent``. Writes to the library."""
+    """Collection lifecycle: ``create <name>`` / ``rename <key> <name>`` / ``del <key>``."""
     backend = get_backend(args.backend or "zotero", cfg)
     _writable(backend)
-    key = backend.create_collection(args.name, parent=split_source(args.parent)[1] if args.parent else "")
-    print(f"Created [{backend.name}] key={key} {args.name}")
+    if args.coll_action == "create":
+        key = backend.create_collection(args.name, parent=split_source(args.parent)[1] if args.parent else "")
+        print(f"Created [{backend.name}] key={key} {args.name}")
+        return 0
+    key = split_source(args.key)[1]
+    if args.coll_action == "rename":
+        backend.rename_collection(key, args.name)
+        print(f"Renamed [{backend.name}] {key} -> {args.name}")
+    else:
+        backend.delete_collection(key)
+        print(f"Deleted [{backend.name}] {key}")
     return 0
 
 

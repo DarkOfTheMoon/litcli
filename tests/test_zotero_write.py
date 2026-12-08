@@ -283,6 +283,18 @@ class ZoteroCollectionWriteTest(unittest.TestCase):
         self.assertEqual(body[0]["parentCollection"], "PARENT1")
         self.assertTrue(key)
 
+    def test_rename_collection_patches_the_name(self):
+        self.be.rename_collection("C1", "newName")
+        rec = self._find("PATCH", "/users/0/collections/C1")
+        self.assertEqual(json.loads(rec[3]), {"name": "newName"})
+        self.assertEqual(self._headers(rec).get("if-unmodified-since-version"), "42")
+
+    def test_delete_collection_sends_a_versioned_delete(self):
+        self.be.delete_collection("C1")
+        rec = self._find("DELETE", "/users/0/collections/C1")
+        self.assertIsNotNone(rec)
+        self.assertEqual(self._headers(rec).get("if-unmodified-since-version"), "42")
+
 
 if __name__ == "__main__":
     unittest.main()
